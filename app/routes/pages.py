@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 @router.get("/", response_class=HTMLResponse)
-async def index(
+def index(
     request: Request,
     domain: str | None = None,
     search: str | None = None,
@@ -34,22 +34,22 @@ async def index(
 
 
 @router.get("/about", response_class=HTMLResponse)
-async def about(request: Request, user=Depends(get_current_user_optional)):
+def about(request: Request, user=Depends(get_current_user_optional)):
     return templates.TemplateResponse("about.html", {"request": request, "user": user})
 
 
 @router.get("/privacy", response_class=HTMLResponse)
-async def privacy(request: Request, user=Depends(get_current_user_optional)):
+def privacy(request: Request, user=Depends(get_current_user_optional)):
     return templates.TemplateResponse("privacy.html", {"request": request, "user": user})
 
 
 @router.get("/terms", response_class=HTMLResponse)
-async def terms(request: Request, user=Depends(get_current_user_optional)):
+def terms(request: Request, user=Depends(get_current_user_optional)):
     return templates.TemplateResponse("terms.html", {"request": request, "user": user})
 
 
 @router.get("/design", response_class=HTMLResponse)
-async def design_system(request: Request, user=Depends(get_current_user_optional)):
+def design_system(request: Request, user=Depends(get_current_user_optional)):
     """Unlinked review surface for the glyph set, loader, and components. Development only."""
     if settings.is_production:
         raise HTTPException(status_code=404, detail="Not found")
@@ -58,6 +58,6 @@ async def design_system(request: Request, user=Depends(get_current_user_optional
 
 
 @router.get("/device")
-async def device_shortcut(code: str = ""):
+def device_shortcut(code: str = ""):
     """The address printed on a Kindle screen. Short to type; the real page lives under the account."""
     return RedirectResponse(f"/account/devices{'?code=' + code if code else ''}", status_code=303)

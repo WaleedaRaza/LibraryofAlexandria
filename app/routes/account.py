@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 @router.get("", response_class=HTMLResponse)
-async def account(request: Request, saved: str = "", user=Depends(get_current_user_optional)):
+def account(request: Request, saved: str = "", user=Depends(get_current_user_optional)):
     if not user:
         return RedirectResponse("/auth/login?next=/account", status_code=303)
     ten = []
@@ -53,7 +53,7 @@ async def update_account(request: Request, display_name: str = Form(""), usernam
 
 
 @router.get("/avatar")
-async def avatar(user=Depends(get_current_user_required)):
+def avatar(user=Depends(get_current_user_required)):
     key = user.get("avatar_key")
     if not key or not key.startswith(f"avatars/{user['id']}/") or ".." in key:
         raise HTTPException(status_code=404, detail="No profile photo")
@@ -70,7 +70,7 @@ async def avatar(user=Depends(get_current_user_required)):
 
 
 @router.get("/devices", response_class=HTMLResponse)
-async def devices(request: Request, code: str = "", done: str = "", user=Depends(get_current_user_optional)):
+def devices(request: Request, code: str = "", done: str = "", user=Depends(get_current_user_optional)):
     """Pair a Kindle: the device shows a code, the reader types it here."""
     if not user:
         return RedirectResponse("/auth/login?next=/account/devices", status_code=303)
@@ -80,7 +80,7 @@ async def devices(request: Request, code: str = "", done: str = "", user=Depends
 
 
 @router.post("/devices", response_class=HTMLResponse)
-async def pair_device(request: Request, code: str = Form(""), user=Depends(get_current_user_required)):
+def pair_device(request: Request, code: str = Form(""), user=Depends(get_current_user_required)):
     if DeviceService().claim(code, user):
         return RedirectResponse("/account/devices?done=1", status_code=303)
     return RedirectResponse(f"/account/devices?code={code}", status_code=303)

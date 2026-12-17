@@ -29,7 +29,7 @@ def _cookie(response, name: str, value: str) -> None:
 
 
 @router.get("/welcome", response_class=HTMLResponse)
-async def welcome(request: Request, user=Depends(get_current_user_optional)):
+def welcome(request: Request, user=Depends(get_current_user_optional)):
     if not user:
         return RedirectResponse("/auth/register?next=/welcome", status_code=303)
     steps = onboarding.first_steps(user, request.cookies.get(onboarding.STEPS_COOKIE))
@@ -58,7 +58,7 @@ async def welcome_shelf(request: Request, user=Depends(get_current_user_required
 
 
 @router.post("/welcome/eye-tried", response_class=JSONResponse)
-async def welcome_eye_tried(request: Request, user=Depends(get_current_user_required)):
+def welcome_eye_tried(request: Request, user=Depends(get_current_user_required)):
     response = JSONResponse({"ok": True})
     _cookie(response, onboarding.STEPS_COOKIE,
             onboarding.with_flag(request.cookies.get(onboarding.STEPS_COOKIE), "eye"))
@@ -117,7 +117,7 @@ async def ask_this_book(request: Request, book_id: str, user=Depends(get_current
 
 
 @router.get("/welcome/lookup", response_class=JSONResponse)
-async def welcome_lookup(q: str = "", user=Depends(get_current_user_required)):
+def welcome_lookup(q: str = "", user=Depends(get_current_user_required)):
     """Is this book already in the collection? Checked before the eye goes out to the web."""
     from ..services.catalog_service import CatalogService
 

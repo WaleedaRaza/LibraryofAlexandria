@@ -23,7 +23,7 @@ def require_admin(user=Depends(get_current_user_optional)):
 
 
 @router.get("/requests", response_class=HTMLResponse)
-async def list_requests(
+def list_requests(
     request: Request,
     status: str = None,
     user=Depends(require_admin)
@@ -58,7 +58,7 @@ async def list_requests(
 
 
 @router.get("/requests/{request_id}", response_class=HTMLResponse)
-async def request_detail(
+def request_detail(
     request: Request,
     request_id: str,
     user=Depends(require_admin)
@@ -81,7 +81,7 @@ async def request_detail(
 
 
 @router.post("/requests/{request_id}/approve")
-async def approve_request(
+def approve_request(
     request_id: str,
     admin_notes: str = Form(""),
     user=Depends(require_admin)
@@ -93,7 +93,7 @@ async def approve_request(
 
 
 @router.post("/requests/{request_id}/reject")
-async def reject_request(
+def reject_request(
     request_id: str,
     admin_notes: str = Form(...),
     user=Depends(require_admin)
@@ -105,7 +105,7 @@ async def reject_request(
 
 
 @router.post("/requests/{request_id}/mark-added")
-async def mark_added(
+def mark_added(
     request_id: str,
     user=Depends(require_admin)
 ):

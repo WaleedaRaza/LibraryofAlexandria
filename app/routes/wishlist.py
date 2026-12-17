@@ -14,7 +14,7 @@ router = APIRouter()
 
 
 @router.get("/", response_class=HTMLResponse)
-async def view_wishlist(
+def view_wishlist(
     request: Request,
     user=Depends(get_current_user_required)
 ):
@@ -34,7 +34,7 @@ async def view_wishlist(
 
 
 @router.post("/request")
-async def request_book(
+def request_book(
     request: Request,
     title: str = Form(...),
     author: str = Form(None),
@@ -55,7 +55,7 @@ async def request_book(
 
 
 @router.post("/cancel/{request_id}")
-async def cancel_request(
+def cancel_request(
     request: Request,
     request_id: str,
     user=Depends(get_current_user_required)

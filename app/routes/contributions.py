@@ -43,7 +43,7 @@ def finder_context(request: Request, user, **extra) -> dict:
 
 
 @router.get("/contribute")
-async def contribute(submitted: str | None = None):
+def contribute(submitted: str | None = None):
     destination = "/library/find?submitted=1#contribute" if submitted == "1" else CONTRIBUTE_URL
     return RedirectResponse(destination, status_code=303)
 

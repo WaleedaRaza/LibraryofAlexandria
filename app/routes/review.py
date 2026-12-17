@@ -20,7 +20,7 @@ def reviewer_required(user=Depends(get_current_user_required)):
 
 
 @router.get("", response_class=HTMLResponse)
-async def review_inbox(request: Request, status: str = "pending", user=Depends(reviewer_required)):
+def review_inbox(request: Request, status: str = "pending", user=Depends(reviewer_required)):
     if status not in {"pending", "approved", "declined", "all"}:
         status = "pending"
     all_submissions = ReviewService().inbox("all")
@@ -36,7 +36,7 @@ async def review_inbox(request: Request, status: str = "pending", user=Depends(r
 
 
 @router.get("/{submission_id}", response_class=HTMLResponse)
-async def review_detail(request: Request, submission_id: str, error: str = "", user=Depends(reviewer_required)):
+def review_detail(request: Request, submission_id: str, error: str = "", user=Depends(reviewer_required)):
     submission = ReviewService().get(submission_id)
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
@@ -45,7 +45,7 @@ async def review_detail(request: Request, submission_id: str, error: str = "", u
 
 
 @router.post("/{submission_id}/decision", response_class=HTMLResponse)
-async def review_decision(request: Request, submission_id: str, decision: str = Form(""),
+def review_decision(request: Request, submission_id: str, decision: str = Form(""),
                           title: str = Form(""), author: str = Form(""), note: str = Form(""),
                           source_ids: list[str] = Form(default=[]), user=Depends(reviewer_required)):
     try:
@@ -65,7 +65,7 @@ async def review_decision(request: Request, submission_id: str, decision: str = 
 
 
 @router.post("/{submission_id}/quick")
-async def review_quick(submission_id: str, decision: str = Form(""), status: str = Form("pending"),
+def review_quick(submission_id: str, decision: str = Form(""), status: str = Form("pending"),
                        user=Depends(reviewer_required)):
     """Approve every source as submitted, or decline, straight from the list.
 

@@ -18,7 +18,7 @@ def _local_only() -> None:
 
 
 @router.get("/desk", response_class=HTMLResponse)
-async def reading_desk(request: Request):
+def reading_desk(request: Request):
     _local_only()
     return templates.TemplateResponse(
         "desk.html",
@@ -30,21 +30,21 @@ async def reading_desk(request: Request):
 
 
 @router.get("/desk/lists/essential-50")
-async def essential_fifty():
+def essential_fifty():
     _local_only()
     path = settings.BASE_DIR / "library" / "reading_lists" / "essential_50.json"
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
 
 
 @router.get("/desk/lists/launch-72")
-async def launch_seventy_two():
+def launch_seventy_two():
     _local_only()
     path = settings.BASE_DIR / "library" / "reading_lists" / "launch_72.json"
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
 
 
 @router.get("/desk/lists/launch-72/results")
-async def launch_seventy_two_results():
+def launch_seventy_two_results():
     _local_only()
     path = settings.BASE_DIR / "data" / "launch_72_sourcing.json"
     if not path.exists():
@@ -56,7 +56,7 @@ async def launch_seventy_two_results():
 
 
 @router.post("/desk/search")
-async def search_reading_list(books: str = Form("")):
+def search_reading_list(books: str = Form("")):
     _local_only()
     parsed = parse_books(books)
     if not parsed:
@@ -66,7 +66,7 @@ async def search_reading_list(books: str = Form("")):
 
 
 @router.get("/desk/jobs/{job_id}")
-async def reading_list_status(job_id: str):
+def reading_list_status(job_id: str):
     _local_only()
     job = get_job(job_id)
     if not job:
@@ -75,6 +75,6 @@ async def reading_list_status(job_id: str):
 
 
 @router.post("/desk/jobs/{job_id}/stop")
-async def stop_reading_list(job_id: str):
+def stop_reading_list(job_id: str):
     _local_only()
     return JSONResponse({"stopped": stop_job(job_id)})

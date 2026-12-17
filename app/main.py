@@ -155,7 +155,7 @@ app.include_router(desk.router, tags=["local desk"])
 # ---------------------------------------------------------------------------
 
 @app.get("/health")
-async def health_check():
+def health_check():
     try:
         from .db.database import get_db, is_sqlite_mode
         if is_sqlite_mode():
