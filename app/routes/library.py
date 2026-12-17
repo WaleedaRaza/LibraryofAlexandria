@@ -29,9 +29,38 @@ _memory_chat_times: dict[str, list[float]] = defaultdict(list)
 _memory_chat_slots = asyncio.Semaphore(3)
 
 
+# Signed cover URLs keyed by book id: (url or None, monotonic expiry). A
+# catalog page asks for ~50 covers at once; signing each one against storage
+# on every visit made a single page load fill the whole service.
+_cover_urls: dict[str, tuple[str | None, float]] = {}
+_COVER_URL_REUSE_SECONDS = 600
+
+
+def _cached_cover_url(book: dict) -> str | None:
+    now = time.monotonic()
+    hit = _cover_urls.get(book["id"])
+    if hit and hit[1] > now:
+        return hit[0]
+    try:
+        url = AssetService().signed_cover_url(book)
+    except Exception as exc:
+        logger.info("Falling back to generated cover for %s (%s)", book["id"], type(exc).__name__)
+        url = None
+    reuse = min(_COVER_URL_REUSE_SECONDS, max(60, settings.PDF_SIGNED_URL_TTL - 120))
+    _cover_urls[book["id"]] = (url, now + reuse)
+    return url
+
+
 @router.get("/book/{book_id}/cover")
-def book_cover(book_id: str, user=Depends(get_current_user_optional)):
-    book = readable_book(book_id, user) or CatalogService().get_book(book_id, include_drafts=not settings.is_production)
+def book_cover(book_id: str, request: Request):
+    # Public catalog covers need no account, so skip the session lookup
+    # (two database round trips) unless the book is someone's private source.
+    book = CatalogService().get_book(book_id)
+    if not book:
+        user = get_current_user_optional(request, request.cookies.get("__session"))
+        book = readable_book(book_id, user) or CatalogService().get_book(
+            book_id, include_drafts=not settings.is_production
+        )
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
 
@@ -64,13 +93,12 @@ def book_cover(book_id: str, user=Depends(get_current_user_optional)):
             # never generated (or have since been removed). Storage clients
             # raise for those misses, so degrade to the deterministic SVG cover
             # instead of turning an ordinary image request into a 500.
-            try:
-                signed_url = AssetService().signed_cover_url(book)
-            except Exception as exc:
-                logger.info("Falling back to generated cover for %s (%s)", book_id, type(exc).__name__)
-                signed_url = None
+            signed_url = _cached_cover_url(book)
             if signed_url:
-                return RedirectResponse(signed_url, status_code=307)
+                return RedirectResponse(
+                    signed_url, status_code=307,
+                    headers={"Cache-Control": "private, max-age=300"},
+                )
             return Response(
                 render_link_cover(book), media_type="image/svg+xml",
                 headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},

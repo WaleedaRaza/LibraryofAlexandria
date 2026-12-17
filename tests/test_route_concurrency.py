@@ -29,3 +29,21 @@ def test_async_route_handlers_actually_await():
             if is_route and not awaits and not wrapped:
                 offenders.append(f"{path.name}:{node.lineno} {node.name}")
     assert not offenders, "Use plain def for handlers that never await:\n" + "\n".join(offenders)
+
+
+def test_signed_cover_urls_are_reused(monkeypatch):
+    from app.routes import library
+    from app.services.asset_service import AssetService
+
+    calls = []
+
+    def sign(self, book):
+        calls.append(book["id"])
+        return f"https://storage.example/{book['id']}.jpg?token=x"
+
+    monkeypatch.setattr(AssetService, "signed_cover_url", sign)
+    monkeypatch.setattr(library, "_cover_urls", {})
+    book = {"id": "the-fall-camus"}
+    first = library._cached_cover_url(book)
+    second = library._cached_cover_url(book)
+    assert first == second and calls == ["the-fall-camus"]
