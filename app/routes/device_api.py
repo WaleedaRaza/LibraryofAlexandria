@@ -73,14 +73,14 @@ async def device_code(request: Request):
 
 
 @router.get("/device/poll", response_class=JSONResponse)
-async def device_poll(code: str = "", secret: str = ""):
+def device_poll(code: str = "", secret: str = ""):
     return DeviceService().poll(code, secret)
 
 
 # Reading (bearer token) -------------------------------------------------------
 
 @router.get("/me", response_class=JSONResponse)
-async def me(user=Depends(device_user)):
+def me(user=Depends(device_user)):
     service = UserService()
     statuses = service.get_shelf_statuses(user["id"])
     shown = {book_id: status for book_id, status in statuses.items()
@@ -94,7 +94,7 @@ async def me(user=Depends(device_user)):
 
 
 @router.get("/search", response_class=JSONResponse)
-async def search(q: str = "", limit: int = 24, user=Depends(device_user)):
+def search(q: str = "", limit: int = 24, user=Depends(device_user)):
     query = q.strip()[:160]
     if len(query) < 2:
         return {"query": query, "results": []}
@@ -114,7 +114,7 @@ async def search(q: str = "", limit: int = 24, user=Depends(device_user)):
 
 
 @router.get("/library", response_class=JSONResponse)
-async def library(user=Depends(device_user)):
+def library(user=Depends(device_user)):
     """The reader's shelf for a device, built with a handful of queries rather than one per book.
 
     Submissions waiting in the review room also sit on their contributor's shelf. A device only shows
@@ -165,7 +165,7 @@ def _private_sources(book_ids: list[str], user: dict) -> dict[str, dict]:
 
 
 @router.get("/books/{book_id}", response_class=JSONResponse)
-async def book(book_id: str, user=Depends(device_user)):
+def book(book_id: str, user=Depends(device_user)):
     item = readable_book(book_id, user)
     if not item:
         raise HTTPException(status_code=404, detail="Book not found")

@@ -75,7 +75,7 @@ def _anon(value) -> str | None:
 
 
 @router.get("", response_class=HTMLResponse)
-async def play_page(request: Request, user=Depends(get_current_user_optional)):
+def play_page(request: Request, user=Depends(get_current_user_optional)):
     _require_enabled()
     daily = store.game_for(_today())
     already = store.played(daily["id"], user["id"]) if daily and user else None

@@ -36,7 +36,7 @@ def _start(progress: dict | None, page: int | None) -> dict:
 
 
 @router.get("/{book_id}", response_class=HTMLResponse)
-async def read_book(request: Request, book_id: str, page: int | None = None, find: str = "",
+def read_book(request: Request, book_id: str, page: int | None = None, find: str = "",
                     user=Depends(get_current_user_optional)):
     book = readable_book(book_id, user)
     if not book:
@@ -67,7 +67,7 @@ async def read_book(request: Request, book_id: str, page: int | None = None, fin
 
 
 @router.get("/{book_id}/flow", response_class=HTMLResponse)
-async def flow_book(request: Request, book_id: str, page: int = 0, user=Depends(get_current_user_optional)):
+def flow_book(request: Request, book_id: str, page: int = 0, user=Depends(get_current_user_optional)):
     """Flow mode: the book one word at a time (RSVP), optionally read aloud."""
     book = readable_book(book_id, user)
     if not book:
@@ -224,7 +224,7 @@ async def save_note(
 
 
 @router.delete("/{book_id}/highlights/{highlight_id}", response_class=JSONResponse)
-async def delete_highlight(book_id: str, highlight_id: str, user=Depends(get_current_user_required)):
+def delete_highlight(book_id: str, highlight_id: str, user=Depends(get_current_user_required)):
     highlight = UserService().get_highlight(user["id"], highlight_id)
     if not highlight or highlight["book_id"] != book_id:
         raise HTTPException(status_code=404, detail="Passage not found")

@@ -24,7 +24,7 @@ _quick_find_slots = asyncio.Semaphore(2)
 
 
 @router.get("", response_class=HTMLResponse)
-async def finder_home(request: Request, submitted: str = "", title: str = "", author: str = "",
+def finder_home(request: Request, submitted: str = "", title: str = "", author: str = "",
                       user=Depends(get_current_user_optional)):
     from .contributions import finder_context
 
@@ -76,7 +76,7 @@ async def quick_find(request: Request, user=Depends(get_current_user_required)):
 
 
 @router.post("")
-async def create_job(request: Request, books: str = Form(""), user=Depends(get_current_user_required)):
+def create_job(request: Request, books: str = Form(""), user=Depends(get_current_user_required)):
     from .contributions import finder_context
 
     if not settings.SOURCE_FINDER_ENABLED:
@@ -97,7 +97,7 @@ async def create_job(request: Request, books: str = Form(""), user=Depends(get_c
 
 
 @router.get("/runs", response_class=HTMLResponse)
-async def finder_runs(request: Request, user=Depends(get_current_user_optional)):
+def finder_runs(request: Request, user=Depends(get_current_user_optional)):
     if not user:
         return RedirectResponse("/auth/login?next=/library/find/runs", status_code=303)
     return templates.TemplateResponse("finder_runs.html", {"request": request, "user": user,
@@ -105,7 +105,7 @@ async def finder_runs(request: Request, user=Depends(get_current_user_optional))
 
 
 @router.get("/{job_id}", response_class=HTMLResponse)
-async def finder_job(request: Request, job_id: str, saved: str = "", error: str = "",
+def finder_job(request: Request, job_id: str, saved: str = "", error: str = "",
                      user=Depends(get_current_user_required)):
     job = FinderJobService().get(job_id, user["id"])
     if not job:
@@ -125,7 +125,7 @@ async def work_next(job_id: str, user=Depends(get_current_user_required)):
 
 
 @router.post("/{job_id}/cancel")
-async def cancel_job(job_id: str, user=Depends(get_current_user_required)):
+def cancel_job(job_id: str, user=Depends(get_current_user_required)):
     if not FinderJobService().cancel(job_id, user["id"]):
         raise HTTPException(status_code=404, detail="Active finder job not found")
     return RedirectResponse(f"/library/find/{job_id}", status_code=303)

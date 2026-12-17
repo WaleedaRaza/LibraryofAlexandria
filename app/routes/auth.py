@@ -173,13 +173,13 @@ def get_current_user_required(user: Optional[dict] = Depends(get_current_user_op
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, next: str = "/library/my"):
+def login_page(request: Request, next: str = "/library/my"):
     return templates.TemplateResponse("auth/login.html", {"request": request, "next": _safe_next(next),
                                                      "google_auth_enabled": settings.GOOGLE_AUTH_ENABLED and not is_sqlite_mode()})
 
 
 @router.post("/login")
-async def login(
+def login(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
@@ -224,13 +224,13 @@ async def login(
 
 
 @router.get("/register", response_class=HTMLResponse)
-async def register_page(request: Request, next: str = "/library/my"):
+def register_page(request: Request, next: str = "/library/my"):
     return templates.TemplateResponse("auth/register.html", {"request": request, "next": _safe_next(next),
                                                         "google_auth_enabled": settings.GOOGLE_AUTH_ENABLED and not is_sqlite_mode()})
 
 
 @router.post("/register")
-async def register(
+def register(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
@@ -300,7 +300,7 @@ async def register(
 
 
 @router.get("/google")
-async def google_sign_in(request: Request, next: str = "/library/my", user=Depends(get_current_user_optional)):
+def google_sign_in(request: Request, next: str = "/library/my", user=Depends(get_current_user_optional)):
     if user:
         return RedirectResponse(_safe_next(next), status_code=303)
     if not settings.GOOGLE_AUTH_ENABLED or is_sqlite_mode():
@@ -325,7 +325,7 @@ async def google_sign_in(request: Request, next: str = "/library/my", user=Depen
 
 
 @router.get("/google/callback")
-async def google_callback(request: Request, code: str = "", libxndr_oauth: Optional[str] = Cookie(None, alias="__session")):
+def google_callback(request: Request, code: str = "", libxndr_oauth: Optional[str] = Cookie(None, alias="__session")):
     saved = _read_oauth_cookie(libxndr_oauth or "")
     def sign_in_error(message: str):
         response = templates.TemplateResponse("auth/login.html", {"request": request,
@@ -354,7 +354,7 @@ async def google_callback(request: Request, code: str = "", libxndr_oauth: Optio
 
 
 @router.post("/logout")
-async def logout(request: Request):
+def logout(request: Request):
     SessionService().revoke(request.cookies.get(settings.SESSION_COOKIE_NAME))
     response = RedirectResponse("/", status_code=303)
     response.delete_cookie(settings.SESSION_COOKIE_NAME)
@@ -365,7 +365,7 @@ async def logout(request: Request):
 
 
 @router.get("/confirm", response_class=HTMLResponse)
-async def confirm(
+def confirm(
     request: Request,
     token_hash: str = "",
     confirmation_type: str = Query("email", alias="type"),
@@ -414,7 +414,7 @@ async def set_session(request: Request):
 
 
 @router.post("/resend")
-async def resend_confirmation(email: str = Form(...)):
+def resend_confirmation(email: str = Form(...)):
     if is_sqlite_mode():
         return {"success": True}
     try:
@@ -425,12 +425,12 @@ async def resend_confirmation(email: str = Form(...)):
 
 
 @router.get("/forgot-password", response_class=HTMLResponse)
-async def forgot_password_page(request: Request):
+def forgot_password_page(request: Request):
     return templates.TemplateResponse("auth/forgot_password.html", {"request": request})
 
 
 @router.post("/forgot-password", response_class=HTMLResponse)
-async def forgot_password(request: Request, email: str = Form(...)):
+def forgot_password(request: Request, email: str = Form(...)):
     email = email.strip().casefold()
     # Always show the same result so this endpoint cannot enumerate accounts.
     if not is_sqlite_mode():
@@ -449,7 +449,7 @@ async def forgot_password(request: Request, email: str = Form(...)):
 
 
 @router.get("/reset-password", response_class=HTMLResponse)
-async def reset_password_page(
+def reset_password_page(
     request: Request,
     token_hash: str = "",
     recovery_type: str = Query("recovery", alias="type"),
@@ -514,7 +514,7 @@ async def recovery_session(request: Request):
 
 
 @router.post("/reset-password")
-async def reset_password(
+def reset_password(
     request: Request,
     password: str = Form(...),
     confirm_password: str = Form(...),

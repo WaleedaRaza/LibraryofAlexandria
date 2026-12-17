@@ -30,7 +30,7 @@ _memory_chat_slots = asyncio.Semaphore(3)
 
 
 @router.get("/book/{book_id}/cover")
-async def book_cover(book_id: str, user=Depends(get_current_user_optional)):
+def book_cover(book_id: str, user=Depends(get_current_user_optional)):
     book = readable_book(book_id, user) or CatalogService().get_book(book_id, include_drafts=not settings.is_production)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
@@ -307,7 +307,7 @@ def render_shelf(
 
 
 @router.get("/", response_class=HTMLResponse)
-async def browse_library(
+def browse_library(
     request: Request,
     domain: str | None = None,
     search: str | None = None,
@@ -334,7 +334,7 @@ async def browse_library(
 
 
 @router.get("/my", response_class=HTMLResponse)
-async def my_library(request: Request, user=Depends(get_current_user_optional)):
+def my_library(request: Request, user=Depends(get_current_user_optional)):
     if not user:
         return RedirectResponse("/auth/login?next=/library/my", status_code=303)
     from ..services import onboarding
@@ -374,12 +374,12 @@ async def my_library(request: Request, user=Depends(get_current_user_optional)):
 
 
 @router.get("/my/runs")
-async def my_runs():
+def my_runs():
     return RedirectResponse("/library/find/runs", status_code=303)
 
 
 @router.get("/my/memory", response_class=HTMLResponse)
-async def my_reading_memory(
+def my_reading_memory(
     request: Request,
     q: str = "",
     book: str = "",
@@ -464,7 +464,7 @@ def _suggested_questions(book_id: str) -> list[str]:
 
 
 @router.get("/book/{book_id}", response_class=HTMLResponse)
-async def book_detail(
+def book_detail(
     request: Request, book_id: str, preview_links: str | None = None,
     user=Depends(get_current_user_optional),
 ):
@@ -510,7 +510,7 @@ async def book_detail(
 
 
 @router.post("/book/{book_id}/status")
-async def set_book_status(
+def set_book_status(
     book_id: str,
     status: str = Form(...),
     next: str = Form(""),
@@ -526,7 +526,7 @@ async def set_book_status(
 
 
 @router.post("/save/{book_id}")
-async def save_book(book_id: str, user=Depends(get_current_user_required)):
+def save_book(book_id: str, user=Depends(get_current_user_required)):
     if not readable_book(book_id, user):
         raise HTTPException(status_code=404, detail="Book not found")
     UserService().save_book(user["id"], book_id)
@@ -534,6 +534,6 @@ async def save_book(book_id: str, user=Depends(get_current_user_required)):
 
 
 @router.post("/unsave/{book_id}")
-async def unsave_book(book_id: str, user=Depends(get_current_user_required)):
+def unsave_book(book_id: str, user=Depends(get_current_user_required)):
     UserService().unsave_book(user["id"], book_id)
     return RedirectResponse(f"/library/book/{book_id}", status_code=303)
