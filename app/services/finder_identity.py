@@ -67,6 +67,7 @@ ABOUT_TERMS = (
     "tajweed rules", "origins of", "in context", "reading of", "through the", "history of", "studies in",
     "investigations", "learn", "learning", "teaching", "how to read", "reader for", "handbook",
     "science", "sciences", "guide to", "and modern", "approach to", "secrets of", "miracles of", "stories of",
+    "encyclopedia", "encyclopaedia", "companion", "themes",
 )
 COLLECTION_PATTERNS = (
     r"\b(?:all|many|[0-9]+)\s+languages\b", r"\bin about [0-9]+ languages\b", r"\blanguages? of the world\b", r"\bcollection of\b",
@@ -226,6 +227,12 @@ def edition_kind(book: dict[str, str], text: str, page_count: int | None = None)
         match = re.search(pattern, folded)
         if match and not re.search(pattern, asked):
             return {"kind": "collection", "label": "a collection, not one edition", "adjust": -22, "evidence": match.group(0)}
+    for variant in title_variants(book.get("title", "")):
+        work = _strip_article(variant)
+        # "Jerusalem in the Quran", "Science and the Bible": the work is the topic, not the book.
+        match = re.search(rf"\b(?:in|on|about|and|versus|vs) (?:the )?{re.escape(work)}\b", folded)
+        if work and match and not re.search(rf"\b(?:in|on|about|and|versus|vs) (?:the )?{re.escape(work)}\b", asked):
+            return {"kind": "about", "label": "a book about it, not the text", "adjust": -24, "evidence": match.group(0)}
     for term in ABOUT_TERMS:
         if _has_phrase(folded, term) and not _has_phrase(asked, term):
             return {"kind": "about", "label": "a book about it, not the text", "adjust": -24, "evidence": term}
@@ -278,7 +285,10 @@ def catalog_rank(book: dict[str, str], item_title: str, creator: str, downloads:
                 and not token.isdigit() and len(token) > 1]
     matched = best_title_overlap(book.get("title", ""), item_title) >= 0.75
     kind_order = {"complete": 0, "part": 2, "commentary": 2, "about": 3, "collection": 3, "summary": 4}[kind["kind"]]
-    return (not matched, kind_order, foreign, min(len(leftover), 6), -downloads)
+    # A named translator or editor marks a real edition ("... by Pickthall"); anonymous
+    # uploads called "Quran English" or "Quran Translations" are often bundles.
+    credited = bool(translator_from(item_title)) or plausible_person(creator.split(";")[0])
+    return (not matched, kind_order, foreign, min(len(leftover), 6) > 1, not credited, min(len(leftover), 6), -downloads)
 
 
 def plausible_person(creator: str) -> bool:

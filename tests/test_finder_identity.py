@@ -111,3 +111,20 @@ def test_archive_lending_items_are_skipped_and_translators_kept():
 def test_archive_query_searches_every_spelling_and_an_english_pass():
     query = reading_desk._archive_query(QURAN, english_only=True)
     assert '"koran"' in query and "\"qur'an\"" in query and "language:(eng" in query
+
+
+def test_books_about_the_work_are_named_as_such():
+    assert edition_kind(QURAN, "Jerusalem in the Quran")["kind"] == "about"
+    assert edition_kind(QURAN, "The Quran - An Encyclopedia")["kind"] == "about"
+    assert edition_kind(QURAN, "The Quran (English Translation)")["kind"] == "complete"
+    assert edition_kind(QURAN, "Translation of the Meanings of the Noble Quran")["kind"] == "complete"
+
+
+def test_bare_title_prefers_a_credited_edition_over_an_anonymous_bundle():
+    from app.services.finder_identity import catalog_rank
+
+    bare = {"title": "Quran", "author": ""}
+    credited = catalog_rank(bare, "Holy Quran By Muhammad Marmaduke Pickthall Pdf", "Muhammad Marmaduke Pickthall", 41000)
+    bundle = catalog_rank(bare, "Quran Translations", "tmtariq", 450000)
+    about = catalog_rank(bare, "Tajweed Rules Of The Quran P 3", "", 54000)
+    assert credited < bundle < about

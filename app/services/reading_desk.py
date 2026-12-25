@@ -46,6 +46,9 @@ MAX_BOOKS_PER_JOB = 500
 ARCHIVE_ITEMS_PER_BOOK = 5
 ARCHIVE_ITEMS_AUTHORLESS = 10  # scriptures, epics, anonymous works: no creator to narrow on
 ARCHIVE_PDFS_PER_ITEM = 3
+# Catalog rows read per pass (one small JSON reply). A bare title like "Quran" matches
+# thousands of uploads; the best-credited editions sit outside the top 40 by downloads.
+ARCHIVE_CATALOG_SLATE = 100
 ARCHIVE_PDF_FORMATS = {"Text PDF", "Image Container PDF", "Additional Text PDF"}
 MAX_CANDIDATES_PER_BOOK = 18
 FULL_INSPECTIONS_PER_BOOK = 4
@@ -574,7 +577,7 @@ def _archive_results(book: dict[str, str]) -> list[dict[str, Any]]:
                 response = client.get(
                     "https://archive.org/advancedsearch.php",
                     params={"q": _archive_query(book, english_only=english_only),
-                            "fl[]": ["identifier", "title", "creator", "downloads", "language"], "rows": rows * 4,
+                            "fl[]": ["identifier", "title", "creator", "downloads", "language"], "rows": ARCHIVE_CATALOG_SLATE,
                             "sort[]": "downloads desc", "output": "json"},
                 )
                 response.raise_for_status()
