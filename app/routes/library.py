@@ -24,6 +24,7 @@ from ..services.link_cover import render_link_cover
 from ..services.memory_companion_service import MemoryCompanionService
 from ..services.user_service import UserService
 from ..services.source_service import readable_book
+from ..services.reading_access import can_read, open_reading_mode, open_to_guests, public_domain_text
 from .auth import get_current_user_optional, get_current_user_required
 
 router = APIRouter()
@@ -147,10 +148,6 @@ def _href(base: dict, **overrides) -> str:
     return "/library" + (f"?{query}" if query else "")
 
 
-GUEST_PREVIEW_BOOKS = 30
-GUEST_SEARCH_BOOKS = 12
-
-
 def _discovery_pool(books: list[dict]) -> list[dict]:
     """Keep the prominent three-book window clear of obvious file-name metadata.
 
@@ -265,16 +262,13 @@ def render_shelf(
     books.sort(key=lambda item: ((item.get("title") or "").casefold(), (item.get("author") or "").casefold()))
     discovery_pool = _discovery_pool(books)
     random.shuffle(discovery_pool)
-    discovery_books = discovery_pool[:1]
+    discovery_books = discovery_pool[:6]
     vault_total = len(books)
     match_total = len(books)
-    # Visitors without an account see a look inside, not the whole shelf: a changing handful of
-    # covers, or the first few matches for a search. The full A-Z and by-author views open on sign-in.
-    guest_preview = user is None and not include_drafts
-    if guest_preview:
-        browse = "books"
-        books = sorted(books[:GUEST_SEARCH_BOOKS] if search else discovery_pool[1:1 + GUEST_PREVIEW_BOOKS],
-                       key=lambda item: ((item.get("title") or "").casefold(), (item.get("author") or "").casefold()))
+    # The whole catalog is open to browse and search, signed in or not: seeing what is
+    # here (and that you can ask for what is not) is the point of the first visit.
+    # Opening a book is a separate rule (OPEN_READING, services/reading_access.py).
+    guest_preview = False
     alphabet_groups: list[dict] = []
     for book in (() if guest_preview else books):
         letter = _title_letter(book.get("title") or "")
@@ -548,12 +542,21 @@ def book_detail(
             "preview_links": include_drafts,
             "other_editions": other_editions,
             "suggested_questions": _suggested_questions(book_id),
+            "can_read": can_read(book, user),
+            "open_to_guests": open_to_guests(book),
+            "public_domain": public_domain_text(book),
+            "open_reading": open_reading_mode(),
         },
     )
 
 
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
 @router.post("/book/{book_id}/status")
 def set_book_status(
+    request: Request,
     book_id: str,
     status: str = Form(...),
     next: str = Form(""),
@@ -564,19 +567,26 @@ def set_book_status(
     if not readable_book(book_id, user):
         raise HTTPException(status_code=404, detail="Book not found")
     UserService().set_reading_status(user["id"], book_id, status)
+    if _wants_json(request):
+        # The book pop-up changes status in place, without leaving the shelf.
+        return JSONResponse({"status": status, "saved": True})
     destination = "/library/my" if next == "/library/my" else f"/library/book/{book_id}"
     return RedirectResponse(destination, status_code=303)
 
 
 @router.post("/save/{book_id}")
-def save_book(book_id: str, user=Depends(get_current_user_required)):
+def save_book(request: Request, book_id: str, user=Depends(get_current_user_required)):
     if not readable_book(book_id, user):
         raise HTTPException(status_code=404, detail="Book not found")
     UserService().save_book(user["id"], book_id)
+    if _wants_json(request):
+        return JSONResponse({"saved": True, "status": UserService().get_reading_status(user["id"], book_id)})
     return RedirectResponse(f"/library/book/{book_id}", status_code=303)
 
 
 @router.post("/unsave/{book_id}")
-def unsave_book(book_id: str, user=Depends(get_current_user_required)):
+def unsave_book(request: Request, book_id: str, user=Depends(get_current_user_required)):
     UserService().unsave_book(user["id"], book_id)
+    if _wants_json(request):
+        return JSONResponse({"saved": False, "status": None})
     return RedirectResponse(f"/library/book/{book_id}", status_code=303)

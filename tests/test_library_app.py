@@ -555,7 +555,7 @@ def _register(client: TestClient) -> None:
     assert response.headers["location"] == "/library/my"
 
 
-def test_guest_sees_a_preview_and_is_asked_to_sign_in_to_read(client: TestClient):
+def test_guest_browses_everything_and_reading_follows_the_open_reading_setting(client: TestClient, monkeypatch):
     book = CatalogService().get_books(limit=1)[0]
 
     home = client.get("/")
@@ -565,31 +565,58 @@ def test_guest_sees_a_preview_and_is_asked_to_sign_in_to_read(client: TestClient
 
     assert home.status_code == 200
     assert "LibXNDR" in home.text
-    assert "Waleed's Library" in home.text
     assert catalog.status_code == 200
-    # Visitors get a look inside, not the whole shelf; the full collection opens on sign-in.
-    assert "A look inside" in catalog.text and "Sign in to browse all 415 books" in catalog.text
-    assert 'class="alphabet-jump"' not in catalog.text and 'By author' not in catalog.text
-    assert 'class="topbar-search"' not in catalog.text
-    assert 0 < catalog.text.count('class="book-tile"') <= 30
-    assert 'id="random-book"' in catalog.text
-    # The eye is reachable from the top bar, explained once on the landing page, and never a nav word.
-    assert 'class="topbar-eye"' in catalog.text and "Eye of Alexandria" in catalog.text
-    assert "Find books" not in catalog.text
+    # Visitors see the whole catalog, can search it, and are shown how to find what is missing.
+    assert 'class="alphabet-jump"' in catalog.text and 'By author' in catalog.text
+    assert 'class="topbar-search"' in catalog.text and 'class="landing-search"' in catalog.text
+    assert 'class="find-own"' in catalog.text
+    assert catalog.text.count('class="book-tile"') > 300
+    assert 'class="topbar-eye"' in catalog.text
     assert detail.status_code == 200
     assert book["title"] in detail.text
-    assert "Sign in to read" in detail.text and f'href="/read/{book["id"]}/pdf"' not in detail.text
-    # Reading itself is for members.
+    # OPEN_READING defaults to off: reading is for members until the owner chooses.
+    assert "Read it free" in detail.text and f'href="/read/{book["id"]}/pdf"' not in detail.text
     assert reader.status_code == 303 and reader.headers["location"] == f"/auth/login?next=/read/{book['id']}"
     assert client.get(f"/read/{book['id']}/pdf").status_code == 401
     assert client.post(f"/read/{book['id']}/progress", json={"page_number": 2, "page_count": 20}).status_code == 401
     assert client.post(f"/read/{book['id']}/highlights", json={"page_number": 2, "selected_text": "hello"}).status_code == 401
 
+    # public_domain opens books whose original text is out of copyright, and nothing else.
+    monkeypatch.setattr(settings, "OPEN_READING", "public_domain")
+    old = CatalogService().get_book("the-prince-machiavelli-v-2-6c31ddd3")
+    modern = book  # 1984: Orwell (d. 1950) is still in copyright in the US
+    assert client.get(f"/read/{old['id']}", follow_redirects=False).status_code == 200
+    assert client.get(f"/read/{old['id']}/flow", follow_redirects=False).status_code == 200
+    old_detail = client.get(f"/library/book/{old['id']}").text
+    assert "Free to read, no account" in old_detail and "Read now" in old_detail
+    assert client.get(f"/read/{modern['id']}", follow_redirects=False).status_code == 303
+    assert client.post(f"/read/{old['id']}/highlights", json={"page_number": 2, "selected_text": "hello"}).status_code == 401
+    # "all" opens every hosted book; keeping passages still needs an account.
+    monkeypatch.setattr(settings, "OPEN_READING", "all")
+    assert client.get(f"/read/{modern['id']}", follow_redirects=False).status_code == 200
+    monkeypatch.setattr(settings, "OPEN_READING", "off")
+
     _register(client)
-    member = client.get("/library")
-    assert 'class="alphabet-jump"' in member.text and 'By author' in member.text and "Browse A–Z" in member.text
-    assert 'class="topbar-search"' in member.text
     assert client.get(f"/read/{book['id']}").status_code == 200
+
+
+def test_book_card_changes_status_and_save_in_place(client: TestClient):
+    book = CatalogService().get_books(limit=1)[0]
+    _register(client)
+    card = client.get(f"/library/book/{book['id']}", headers={"X-Partial": "1"}).text
+    assert "Speed reading <em>(brain rot mode)</em>" in card and "Highlight and ask" in card
+    assert "Save to my library" in card and "Not started" in card and 'data-status-track' in card
+    saved = client.post(f"/library/save/{book['id']}", headers={"Accept": "application/json"})
+    assert saved.status_code == 200 and saved.json()["saved"] is True
+    status = client.post(f"/library/book/{book['id']}/status", data={"status": "reading"}, headers={"Accept": "application/json"})
+    assert status.json() == {"status": "reading", "saved": True}
+    card = client.get(f"/library/book/{book['id']}", headers={"X-Partial": "1"}).text
+    assert "In my library" in card and 'class="status-step on"' in card
+    removed = client.post(f"/library/unsave/{book['id']}", headers={"Accept": "application/json"})
+    assert removed.json()["saved"] is False
+    # Plain form posts still work without JavaScript.
+    plain = client.post(f"/library/save/{book['id']}", follow_redirects=False)
+    assert plain.status_code == 303
 
 
 def test_catalog_normalizes_copy_suffixes_and_groups_editions():
@@ -664,7 +691,7 @@ def test_duplicate_files_are_one_work_with_inspectable_editions(client: TestClie
     book = next(book for book in CatalogService().get_books(search="1984") if book["title"] == "1984")
     detail = client.get(f"/library/book/{book['id']}")
     assert detail.status_code == 200
-    assert "Also available" in detail.text
+    assert "Other editions" in detail.text and "2 editions" in detail.text
 
 
 def test_guest_can_try_source_finder_without_an_account(client: TestClient, monkeypatch):
@@ -701,18 +728,18 @@ def test_guest_can_try_source_finder_without_an_account(client: TestClient, monk
     assert response.json()["results"][0]["url"] == "https://example.edu/analects.pdf"
 
 
-def test_homepage_leads_with_living_collection_and_alexandria_identity(client: TestClient):
+def test_homepage_says_what_the_site_is_for(client: TestClient):
     page = client.get("/library")
     assert page.status_code == 200
-    assert "Read what matters" not in page.text
-    assert "Read anything you want." in page.text
-    assert "books on the shelves" in page.text
-    # The finder's old legal wording stays off every public page; the eye is the only door to it.
-    assert "fair use" not in page.text and "Find a book" not in page.text
-    assert page.text.count('href="/library/find"') == 1
+    # Direct: you can find a book here and read it, and ask for one that is missing.
+    assert "Find a book." in page.text and "Read it here." in page.text
+    assert "Read anything you want." not in page.text and "books and counting" not in page.text
+    assert 'action="/library/find"' in page.text and "isn’t here" in page.text
+    assert "Speed reading" in page.text and "Highlight and ask" in page.text
+    # The finder's old legal wording stays off public pages.
+    assert "fair use" not in page.text
     finder = client.get("/library/find").text
     assert "fair use" not in finder and "copyright" not in finder.lower() and "simply points you" not in finder
-    assert "Why Alexandria?" in page.text
     assert "logo-cartouche" in page.text
 
 

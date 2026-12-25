@@ -79,6 +79,9 @@ class Settings:
     SOURCE_FINDER_ENABLED: bool = os.getenv("SOURCE_FINDER_ENABLED", "true").lower() == "true"
     # Name Ten stays dark until launch; /ten 404s and the nav link is hidden while false.
     NAME_TEN_ENABLED: bool = os.getenv("NAME_TEN_ENABLED", "false").lower() == "true"
+    # Who can open a book without an account: "off" (members only), "public_domain"
+    # (books whose original text is out of copyright) or "all". Off until the owner chooses.
+    OPEN_READING: str = os.getenv("OPEN_READING", "off").strip().lower()
     
     # Legacy - kept for reference but no longer used
     # DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")

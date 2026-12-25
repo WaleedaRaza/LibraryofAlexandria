@@ -1,4 +1,8 @@
-"""Authenticated PDF reader and passage-level reading tools."""
+"""PDF reader, speed reading, and passage-level reading tools.
+
+Opening a book without an account follows the OPEN_READING setting
+(see services/reading_access.py); keeping passages, notes and progress needs an account.
+"""
 
 import asyncio
 import logging
@@ -19,6 +23,7 @@ from ..services.catalog_service import CatalogService
 from ..services.chat_service import ChatService
 from ..services.user_service import UserService
 from ..services.source_service import readable_book
+from ..services.reading_access import can_read
 from .auth import get_current_user_optional, get_current_user_required
 
 router = APIRouter()
@@ -43,12 +48,13 @@ def read_book(request: Request, book_id: str, page: int | None = None, find: str
         raise HTTPException(status_code=404, detail="Book not found")
     if book.get("availability") == "external_link":
         return RedirectResponse(f"/library/book/{book_id}", status_code=303)
-    if not user:
-        # Reading is for members. Visitors see the preview and a sign-in prompt instead.
+    if not can_read(book, user):
+        # This book is for members. Visitors see the preview and a sign-in prompt instead.
         target = str(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(f"/auth/login?next={quote(target, safe='/')}", status_code=303)
     service = UserService()
-    service.save_book(user["id"], book_id)
+    if user:
+        service.save_book(user["id"], book_id)
     highlights = service.get_highlights(user["id"], book_id) if user else []
     for highlight in highlights:
         highlight["messages"] = ChatService().get_messages(highlight["id"])
@@ -68,17 +74,19 @@ def read_book(request: Request, book_id: str, page: int | None = None, find: str
 
 @router.get("/{book_id}/flow", response_class=HTMLResponse)
 def flow_book(request: Request, book_id: str, page: int = 0, user=Depends(get_current_user_optional)):
-    """Flow mode: the book one word at a time (RSVP), optionally read aloud."""
+    """Speed reading (brain rot mode): the book one word at a time (RSVP), optionally read aloud."""
     book = readable_book(book_id, user)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
     if book.get("availability") == "external_link":
         return RedirectResponse(f"/library/book/{book_id}", status_code=303)
-    if not user:
+    if not can_read(book, user):
         return RedirectResponse(f"/auth/login?next=/read/{book_id}/flow", status_code=303)
     service = UserService()
-    service.save_book(user["id"], book_id)
-    progress = service.get_progress(user["id"], book_id) or {"page_number": 1}
+    progress = {"page_number": 1}
+    if user:
+        service.save_book(user["id"], book_id)
+        progress = service.get_progress(user["id"], book_id) or progress
     start_page = page if 1 <= page <= 100000 else int(progress.get("page_number") or 1)
     return templates.TemplateResponse(
         "flow.html",
@@ -98,10 +106,13 @@ async def _close_pdf_proxy(response: httpx.Response, client: httpx.AsyncClient) 
 
 
 @router.get("/{book_id}/pdf")
-async def pdf_asset(request: Request, book_id: str, user=Depends(get_current_user_required)):
+async def pdf_asset(request: Request, book_id: str, user=Depends(get_current_user_optional)):
     book = readable_book(book_id, user)
     if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
+        # Visitors learn nothing about private files, not even whether they exist.
+        raise HTTPException(status_code=401 if not user else 404, detail="Sign in to read this book" if not user else "Book not found")
+    if not can_read(book, user):
+        raise HTTPException(status_code=401, detail="Sign in to read this book")
     if book.get("availability") == "external_link":
         raise HTTPException(status_code=404, detail="This is a source link, not a hosted PDF")
     assets = AssetService()

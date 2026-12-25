@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Flow · {{ book.title }} — LibXNDR{% endblock %}
+{% block title %}Speed reading · {{ book.title }} — LibXNDR{% endblock %}
 {% block body_class %}flow-page{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/css/flow.css?v={{ asset_version }}">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 {% endblock %}
 {% block content %}
-<div class="flow-shell" data-book-id="{{ book.id }}" data-pdf-url="{{ pdf_url }}" data-start-page="{{ start_page }}">
+<div class="flow-shell" data-book-id="{{ book.id }}" data-pdf-url="{{ pdf_url }}" data-start-page="{{ start_page }}" data-authenticated="{{ 'true' if user else 'false' }}">
   <canvas id="flow-bg" class="flow-bg" aria-hidden="true"></canvas>
   <header class="flow-top">
     <a class="flow-back" id="flow-back" href="/read/{{ book.id }}?page={{ start_page }}" aria-label="Back to the page reader">← Pages</a>

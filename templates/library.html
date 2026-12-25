@@ -4,49 +4,40 @@
 {% block stage %}
 {% if preview_links %}<div class="catalog-preview-note"><span>Private preview</span> Link editions here are candidates, not public books. Each needs an individual rights review.</div>{% endif %}
 {% if browse == 'books' and discovery_books and not search %}
-<section class="library-hero {{ 'is-quiet' if guest_preview }}" aria-labelledby="library-hero-title">
-  <div class="hero-copy">
-    <p class="discovery-eyebrow">LibXNDR · founded with Waleed's Library</p>
-    <h1 id="library-hero-title"><span class="hero-count" data-count-to="{{ vault_total }}">{{ vault_total }}</span> books and counting.</h1>
-    <p class="hero-manifesto">Read anything you want. <strong>Add something for the next person.</strong></p>
-    <div class="hero-actions">
-      {% if guest_preview %}<a class="btn btn-primary" href="/auth/login?next=/library">Sign in to read</a><a class="text-action" href="#catalog">A look inside →</a>
-      {% else %}<a class="btn" href="#catalog">{{ glyph('scroll', 16) }} Browse A–Z</a>{% endif %}
-    </div>
-    <details class="alexandria-note"><summary>Why Alexandria? {{ glyph('sun', 18) }}</summary><p>The ancient Library of Alexandria became a symbol of the ambition to gather written knowledge from across the known world. LibXNDR borrows that impulse: every reader can arrive with a book and leave something useful for the next one.</p></details>
+<section class="landing" aria-labelledby="landing-title">
+  <div class="landing-copy">
+    <h1 id="landing-title">Find a book.<br>Read it here.</h1>
+    <p class="landing-lede">Search {{ vault_total }} books by title, author or subject and read them in your browser. If the one you want isn't here, name it and we'll look for a readable copy on the open web.</p>
+    <form class="landing-search" action="/library" method="get" role="search">
+      <label class="sr-only" for="landing-q">Search for a book</label>
+      <input id="landing-q" name="search" type="search" placeholder="Title, author or subject" autocomplete="off" enterkeyhint="search">
+      <button class="btn btn-primary" type="submit">Search</button>
+    </form>
+    <p class="landing-try"><span>Try</span>{% for label, q in [('Meditations', 'meditations'), ('The Republic', 'republic'), ('Crime and Punishment', 'crime and punishment'), ('The Quran', 'quran'), ('Capital', 'capital')] %}<a href="/library?search={{ q|urlencode }}">{{ label }}</a>{% endfor %}</p>
+    <ul class="landing-points">
+      <li><b>{{ glyph('eye', 16) }} Speed reading</b><span>One word at a time, read aloud if you like.</span></li>
+      <li><b>{{ glyph('feather', 16) }} Highlight and ask</b><span>Keep a line, then ask the book what it means.</span></li>
+      <li><b>{{ glyph('ankh', 16) }} Your library</b><span>Your page and your notes, on every device.</span></li>
+    </ul>
   </div>
-  {% set book = discovery_books[0] %}
-  <article class="random-book" id="random-book" data-book-id="{{ book.id }}" data-halo-host>
-    <div class="random-book-label"><span>Choose by cover</span><button id="discovery-next" type="button">Another cover ↻</button></div>
-    <a class="random-book-cover" id="random-book-link" href="/library/book/{{ book.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview><img id="random-book-image" src="/library/book/{{ book.id }}/cover" alt="Cover of {{ book.title }}" fetchpriority="high" decoding="async" data-halo></a>
-    <div class="random-book-copy"><p id="random-book-format">{{ 'Web link' if book.availability == 'external_link' else 'PDF' }} · {{ book.domain or 'Book' }}</p><h2 id="random-book-title">{{ book.title }}</h2><span id="random-book-author">{{ book.author or 'Unknown author' }}</span><a id="random-book-open" href="/library/book/{{ book.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview>Open this book ↗</a></div>
-  </article>
-  <script id="discovery-data" type="application/json">{{ discovery_data|tojson }}</script>
+  <div class="landing-wall" aria-label="A few books from the library">
+    {% for book in discovery_books %}<a class="landing-cover" href="/library/book/{{ book.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview title="{{ book.title }}{% if book.author %} by {{ book.author }}{% endif %}"><img src="/library/book/{{ book.id }}/cover" alt="Cover of {{ book.title }}" {% if loop.index <= 3 %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async"></a>{% endfor %}
+    <a class="landing-wall-more" href="#catalog">See all {{ vault_total }} ↓</a>
+  </div>
 </section>
 {% endif %}
 {% endblock %}
 {% block content %}
-{% if guest_preview %}
-<div class="collection-heading" id="catalog">
-  <div><p class="collection-eyebrow">A look inside</p><h2>{{ books|length }} of {{ vault_total }} books{% if search %} matching “{{ search }}”{% endif %}</h2></div>
-  <div class="collection-actions"><a class="btn" href="/auth/login?next=/library">Sign in to browse all {{ vault_total }} books</a></div>
-</div>
-{% if books %}
-<div class="book-grid">
-  {% for book in books %}
-  <a class="book-tile" href="/library/book/{{ book.id }}" data-preview data-halo-host>
-    <span class="cover"><img src="/library/book/{{ book.id }}/cover" alt="Cover of {{ book.title }}" loading="lazy" decoding="async" data-halo></span>
-    <span class="tile-copy"><strong>{{ book.title }}</strong><em>{{ book.author or 'Unknown author' }}</em></span>
-  </a>
-  {% endfor %}
-</div>
-{% else %}<div class="empty-native">{{ glyph('pyramid-fallen', 48) }}<p>Nothing in the preview matches. Sign in to search the whole library.</p></div>{% endif %}
-<p class="eye-note">Click the eye at the top to use the Eye of Alexandria, our tool for finding book PDFs on the web. If you find one that belongs here, you can send it to Waleed for the collection.</p>
-{% else %}
 <div class="collection-heading" id="catalog">
   <div><p class="collection-eyebrow">The collection · {{ books|length }} {{ 'book' if books|length == 1 else 'books' }}{% if edition_count != books|length %} · {{ edition_count }} editions{% endif %}</p><h2>{{ 'Authors' if browse == 'authors' else 'The collection' }}</h2></div>
   <div class="collection-actions"><nav class="browse-switch" aria-label="Browse by"><a href="{{ links.browse_books }}" class="{{ 'is-current' if browse == 'books' }}" {% if browse == 'books' %}aria-current="page"{% endif %}>{{ glyph('reed', 14) }} By book</a><a href="{{ links.browse_authors }}" class="{{ 'is-current' if browse == 'authors' }}" {% if browse == 'authors' %}aria-current="page"{% endif %}>{{ glyph('owl', 14) }} By author</a></nav></div>
 </div>
+<form class="find-own" action="/library/find" method="get">
+  <span class="find-own-icon" aria-hidden="true">{{ glyph('eye', 26) }}</span>
+  <div class="find-own-copy"><strong>{{ 'Not the one you wanted?' if search else 'Looking for a book that isn’t here?' }}</strong><span>Name it. The eye searches the open web for a readable copy, and you can add it here for the next reader.</span></div>
+  <label class="sr-only" for="find-own-title">Book title</label>
+  <div class="find-own-row"><input id="find-own-title" name="title" type="text" maxlength="160" placeholder="Any book title" value="{{ search }}" required><button class="btn" type="submit">Find it</button></div>
+</form>
 {% if browse == 'authors' %}
   {% if author_groups %}<div class="author-index">
     {% for group in author_groups %}<details class="author-group"><summary><span>{{ group.name }}</span><span>{{ group.books|length }} {{ 'work' if group.books|length == 1 else 'works' }} <i aria-hidden="true">›</i></span></summary><div class="author-books">{% for book in group.books %}<a href="/library/book/{{ book.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview><img src="/library/book/{{ book.id }}/cover" alt="" loading="lazy"><span><strong>{{ book.title }}</strong><small>{{ 'Web link' if book.availability == 'external_link' else 'PDF' }}{% if book.edition_count > 1 %} · {{ book.edition_count }} editions{% endif %} · {{ book.domain or 'General' }}</small></span><b aria-hidden="true">›</b></a>{% endfor %}</div></details>{% endfor %}
@@ -68,7 +59,6 @@
     </section>
   {% endfor %}
   </div>
-{% else %}<div class="empty-native">{{ glyph('pyramid-fallen', 48) }}<p>No books match. Try another title or author.</p></div>{% endif %}
-{% endif %}
+{% else %}<div class="empty-native">{{ glyph('pyramid-fallen', 48) }}<p>Nothing here matches “{{ search }}” yet.</p><a class="btn btn-primary" href="/library/find?title={{ search|urlencode }}">{{ glyph('eye', 16) }} Look for it on the open web</a></div>{% endif %}
 {% endblock %}
 {% block scripts %}{% if browse == 'books' and books %}<script src="/static/js/library_browse.js?v={{ asset_version }}"></script>{% endif %}{% endblock %}
