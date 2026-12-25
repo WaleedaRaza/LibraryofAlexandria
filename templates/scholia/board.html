@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "partials/glyph.html" import glyph %}
+{% block title %}Scholia — LibXNDR{% endblock %}
+{% block content %}
+<section class="scholia">
+  <header class="ten-head">
+    <p class="collection-eyebrow">{{ glyph('feather', 14) }} Scholia</p>
+    <h1>{% if kept %}Notes you kept{% elif book %}Notes on {{ book.title }}{% elif reader %}Notes by @{{ reader }}{% else %}What readers wrote in the margins{% endif %}</h1>
+    <p class="ten-lede">Scholia are the notes ancient scholars left beside a text. These were left by readers here, each on the page that prompted it.</p>
+  </header>
+  <nav class="scholia-tabs" aria-label="Which notes">
+    <a href="/scholia" {% if not kept and not book_id and not reader and sort == 'new' %}aria-current="page"{% endif %}>Newest</a>
+    <a href="/scholia?sort=kept" {% if sort == 'kept' and not kept %}aria-current="page"{% endif %}>Most kept</a>
+    {% if user %}<a href="/scholia?kept=1" {% if kept %}aria-current="page"{% endif %}>Kept by you</a>{% endif %}
+  </nav>
+  {% if scholia %}
+  <ol class="scholia-list">
+    {% for item in scholia %}
+    <li class="scholion" data-id="{{ item.id }}">
+      <blockquote>{{ item.selected_text }}</blockquote>
+      <p class="scholion-note">{{ item.note }}</p>
+      <p class="scholion-source">{% if item.username %}<a href="/scholia?reader={{ item.username|urlencode }}">{{ item.reader }}</a>{% else %}{{ item.reader }}{% endif %} on <a href="/read/{{ item.book_id|urlencode }}?page={{ item.page_number }}">{{ item.book_title }}, page {{ item.page_number }}</a></p>
+      <p class="scholion-actions">
+        {% if item.is_own %}<span>Your note · kept by {{ item.keeps }}</span>
+        {% elif user %}<button type="button" data-keep aria-pressed="{{ 'true' if item.kept else 'false' }}">{{ 'Kept' if item.kept else 'Keep' }} · {{ item.keeps }}</button><button type="button" data-report>Report</button>
+        {% else %}<span>Kept by {{ item.keeps }}</span>{% endif %}
+      </p>
+    </li>
+    {% endfor %}
+  </ol>
+  <nav class="scholia-pages" aria-label="Pages">
+    {% if page > 1 %}<a href="{{ '?' ~ request.url.include_query_params(page=page - 1).query }}">Newer</a>{% endif %}
+    {% if more %}<a href="{{ '?' ~ request.url.include_query_params(page=page + 1).query }}">More notes</a>{% endif %}
+  </nav>
+  {% else %}
+  <div class="scholia-empty">
+    <p>{% if kept %}You haven't kept anyone's notes yet. Press Keep on one and it stays here.{% else %}No notes here yet. Open a book, keep a passage, write what it made you think, and publish it.{% endif %}</p>
+    <a class="btn btn-primary" href="{{ '/scholia' if kept else '/library' }}">{{ 'See the newest notes' if kept else 'Open the library' }}</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/scholia.js?v={{ asset_version }}" defer></script>{% endblock %}

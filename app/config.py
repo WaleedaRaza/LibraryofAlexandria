@@ -27,7 +27,7 @@ class Settings:
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
     PUBLIC_BASE_URL: Optional[str] = os.getenv("PUBLIC_BASE_URL")
     GOOGLE_AUTH_ENABLED: bool = os.getenv("GOOGLE_AUTH_ENABLED", "false").lower() == "true"
-    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "42")
+    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "43")
     
     @property
     def is_production(self) -> bool:
@@ -79,6 +79,8 @@ class Settings:
     SOURCE_FINDER_ENABLED: bool = os.getenv("SOURCE_FINDER_ENABLED", "true").lower() == "true"
     # Name Ten stays dark until launch; /ten 404s and the nav link is hidden while false.
     NAME_TEN_ENABLED: bool = os.getenv("NAME_TEN_ENABLED", "false").lower() == "true"
+    SCHOLIA_ENABLED: bool = os.getenv("SCHOLIA_ENABLED", "false").lower() == "true"
+    SEALS_ENABLED: bool = os.getenv("SEALS_ENABLED", "false").lower() == "true"
     
     # Legacy - kept for reference but no longer used
     # DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")

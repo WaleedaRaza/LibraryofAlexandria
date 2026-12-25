@@ -20,6 +20,11 @@
     {% endfor %}
   </ol>
   {% if is_self %}<p class="ten-note">Only you see how far you've gone with each book. Everyone sees the ten and the badges.</p>{% endif %}
+  {% if seals %}
+  <section class="ten-seals" aria-label="Seals">
+    {% for seal in seals %}<figure class="ten-emblem is-seal"><img src="{{ seal.image }}" alt="The seal of {{ seal.god }}" width="192" height="192"><figcaption><strong>Chosen by {{ seal.god }}</strong><span>{{ seal.title }}</span></figcaption></figure>{% endfor %}
+  </section>
+  {% endif %}
   {% if badges %}
   <ul class="ten-badges">{% for badge in badges %}<li class="ten-badge"><strong>{{ badge.name }}{% if badge.count > 1 %} ×{{ badge.count }}{% endif %}</strong><span>{{ badge.line }}</span></li>{% endfor %}</ul>
   {% endif %}

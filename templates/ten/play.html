@@ -59,6 +59,23 @@
       <p class="ten-epithet" id="ten-epithet"></p>
       <blockquote class="ten-verdict-text" id="ten-verdict"></blockquote>
     </div>
+    <figure class="ten-emblem" id="ten-shield" hidden>
+      <img alt="Your shield" width="256" height="256">
+      <figcaption><strong>Your shield</strong><span></span></figcaption>
+    </figure>
+    <section class="ten-petition" id="ten-petition" hidden>
+      <form id="ten-petition-form">
+        <h2>Petition the gods</h2>
+        <p>A god may choose your ten and give you a seal. None is promised, and you can ask once a day. First your heart is questioned.</p>
+        <label for="ten-heart">What did <em id="ten-asked"></em> do to you?</label>
+        <textarea id="ten-heart" required minlength="20" maxlength="600" rows="3" aria-describedby="ten-heart-note"></textarea>
+        <p class="ten-heart-note" id="ten-heart-note">A sentence or two that could only be about this book. We don't keep your answer.</p>
+        <button class="btn btn-primary" type="submit">Weigh my heart</button>
+        <p class="form-feedback error" id="ten-petition-error" role="alert" hidden></p>
+      </form>
+      <p class="ten-weighing" id="ten-weighing" role="status" hidden>Your heart is on the scale, against the feather…</p>
+      <div class="ten-answer" id="ten-answer" role="status" hidden></div>
+    </section>
     <ul class="ten-badges" id="ten-badges" hidden></ul>
     <ul class="ten-findings" id="ten-findings"></ul>
     <ol class="ten-result-list" id="ten-result-list"></ol>

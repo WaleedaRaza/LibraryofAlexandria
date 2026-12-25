@@ -48,4 +48,4 @@
 </div>
 <script id="reader-data" type="application/json">{{ {"book": book, "highlights": highlights}|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="/static/js/library_reader.js?v={{ asset_version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/library_reader.js?v={{ asset_version }}"></script>{% if scholia_enabled is defined and scholia_enabled() %}<script src="/static/js/scholia.js?v={{ asset_version }}"></script>{% endif %}{% endblock %}

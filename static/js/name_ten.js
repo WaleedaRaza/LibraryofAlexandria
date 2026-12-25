@@ -218,6 +218,20 @@
       document.getElementById('ten-epithet').textContent = verdict.epithet || '';
       document.getElementById('ten-verdict').textContent = verdict.verdict || '';
     }
+    const shield = document.getElementById('ten-shield');
+    shield.hidden = !data.shield;
+    if (data.shield) {
+      shield.querySelector('img').src = data.shield.image;
+      shield.querySelector('span').textContent = data.shield.line;
+    }
+    petitionBox.hidden = !data.petition;
+    if (data.petition) {
+      document.getElementById('ten-asked').textContent = data.petition.asked;
+      petitionForm.reset();
+      petitionForm.hidden = false;
+      petitionError.hidden = true;
+      petitionAnswer.hidden = true;
+    }
     const badgeList = document.getElementById('ten-badges');
     badgeList.replaceChildren();
     (data.badges || []).forEach((badge) => {
@@ -295,6 +309,56 @@
     } finally {
       stop();
       pondering.hidden = true;
+    }
+  });
+
+  // --- the petition: one question, then a god answers or none does ---
+  const petitionBox = document.getElementById('ten-petition');
+  const petitionForm = document.getElementById('ten-petition-form');
+  const petitionError = document.getElementById('ten-petition-error');
+  const petitionAnswer = document.getElementById('ten-answer');
+  const weighing = document.getElementById('ten-weighing');
+  petitionForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    petitionError.hidden = true;
+    petitionForm.hidden = true;
+    weighing.hidden = false;
+    try {
+      const [response] = await Promise.all([
+        fetch(`/ten/play/${encodeURIComponent(currentPlay)}/petition`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ anon_id: signedIn ? null : anonId, answer: document.getElementById('ten-heart').value }),
+        }),
+        wait(3000),   // the scale takes its time
+      ]);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'The hall did not answer. Try again.');
+      petitionAnswer.replaceChildren();
+      if (data.chosen) {
+        const figure = el('figure', null, 'ten-emblem is-seal');
+        const image = el('img');
+        image.src = data.seal.image;
+        image.alt = `The seal of ${data.seal.god}`;
+        image.width = 256;
+        image.height = 256;
+        const caption = el('figcaption');
+        caption.append(el('strong', `${data.seal.god} has chosen you`), el('span', data.seal.title));
+        figure.append(image, caption);
+        petitionAnswer.append(figure);
+        if (!signedIn) petitionAnswer.append(link('/auth/register?next=/ten', 'Create an account to keep this seal'));
+      } else {
+        petitionAnswer.append(el('strong', 'No god stepped forward.'), el('p', data.line));
+        if (data.nearest) petitionAnswer.append(el('p', data.nearest));
+        petitionAnswer.append(el('p', 'You can ask again tomorrow.'));
+      }
+      petitionAnswer.hidden = false;
+    } catch (error) {
+      petitionForm.hidden = false;
+      petitionError.textContent = error.message;
+      petitionError.hidden = false;
+    } finally {
+      weighing.hidden = true;
     }
   });
 
