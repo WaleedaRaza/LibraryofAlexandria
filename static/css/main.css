@@ -1130,3 +1130,22 @@ form { display: grid; gap: 1rem; }
 .profile-recs a { color: var(--turquoise); }
 .profile-recs span { color: var(--ink-faint); font-size: .88rem; }
 .profile-recs p { margin: .4rem 0 0; color: var(--ink-dim); line-height: 1.6; overflow-wrap: anywhere; }
+
+/* The librarian */
+.librarian-question { font-size: 1.25rem; line-height: 1.5; }
+.librarian .memory-thread { max-height: 62vh; }
+.librarian-text { white-space: pre-line; overflow-wrap: anywhere; }
+.memory-message .profile-recs { margin-top: .6rem; gap: 1rem; }
+.memory-message .profile-recs small { color: var(--ink-faint); }
+.memory-message .librarian-because { color: var(--ink-faint); font-size: .85rem; }
+.librarian-buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+.librarian-part { padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.librarian-part summary { cursor: pointer; font-size: 1.1rem; }
+.librarian-part > :not(summary) { margin-top: 1rem; }
+.librarian-part a:not(.btn) { color: var(--turquoise); }
+.librarian-forget { display: grid; justify-items: start; gap: .4rem; }
+@media (max-width: 430px) {
+  .topbar-nav { gap: 0; }
+  .topbar-link { padding: 0 .36rem; font-size: .74rem; }
+  .topbar-link[aria-current="page"]::before { content: none; }
+}

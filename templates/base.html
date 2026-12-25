@@ -48,6 +48,9 @@
       {% if name_ten_enabled is defined and name_ten_enabled() %}
         <a class="topbar-link" href="/ten" {% if path.startswith('/ten') %}aria-current="page"{% endif %}><span class="nav-wide">Name ten</span><span class="nav-compact">Ten</span></a>
       {% endif %}
+      {% if user and librarian_enabled is defined and librarian_enabled() %}
+        <a class="topbar-link" href="/librarian" {% if path.startswith('/librarian') %}aria-current="page"{% endif %}><span class="nav-wide">Librarian</span><span class="nav-compact">Ask</span></a>
+      {% endif %}
       {% if scholia_enabled is defined and scholia_enabled() %}
         <a class="topbar-link" href="/scholia" {% if path.startswith('/scholia') %}aria-current="page"{% endif %}><span class="nav-wide">Scholia</span><span class="nav-compact">Notes</span></a>
       {% endif %}

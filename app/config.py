@@ -81,6 +81,10 @@ class Settings:
     NAME_TEN_ENABLED: bool = os.getenv("NAME_TEN_ENABLED", "false").lower() == "true"
     SCHOLIA_ENABLED: bool = os.getenv("SCHOLIA_ENABLED", "false").lower() == "true"
     PROFILES_ENABLED: bool = os.getenv("PROFILES_ENABLED", "false").lower() == "true"
+    LIBRARIAN_ENABLED: bool = os.getenv("LIBRARIAN_ENABLED", "false").lower() == "true"
+    # Readers' own keys need a Cloud KMS key: projects/P/locations/L/keyRings/R/cryptoKeys/K
+    OWN_KEY_ENABLED: bool = os.getenv("OWN_KEY_ENABLED", "false").lower() == "true"
+    KMS_KEY_NAME: Optional[str] = os.getenv("KMS_KEY_NAME")
     SEALS_ENABLED: bool = os.getenv("SEALS_ENABLED", "false").lower() == "true"
     
     # Legacy - kept for reference but no longer used
@@ -90,6 +94,7 @@ class Settings:
     USE_MOCK_AGENTS: bool = os.getenv("USE_MOCK_AGENTS", "true").lower() == "true"
     OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
     OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
     
     # Auth
     SESSION_COOKIE_NAME: str = "__session"  # Firebase Hosting forwards this cookie.

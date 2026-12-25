@@ -248,6 +248,42 @@ CREATE TABLE IF NOT EXISTS recommendation (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- The librarian: a private reader card, the conversation, and one row per model use.
+CREATE TABLE IF NOT EXISTS reader_card (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    answers_json TEXT NOT NULL DEFAULT '[]',
+    question TEXT NOT NULL DEFAULT '',
+    card_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS librarian_message (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    extras_json TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_message ON librarian_message (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS librarian_use (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('interview', 'ask', 'review')),
+    own_key BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_use ON librarian_use (user_id, kind, created_at DESC);
+
+-- A reader's own model key. Only Cloud KMS ciphertext is stored, never the key.
+CREATE TABLE IF NOT EXISTS user_llm_credential (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    last_four TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Petitions: one a day, one outcome per list played. Readings are facts about books, kept per list of ten.
 CREATE TABLE IF NOT EXISTS ten_reading (
     combo_hash TEXT PRIMARY KEY,

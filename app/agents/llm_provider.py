@@ -44,7 +44,8 @@ class LLMProvider:
         api_key: Optional[str] = None,
         model: str = None,
         max_retries: int = 3,
-        timeout: int = 30
+        timeout: int = 30,
+        base_url: Optional[str] = None
     ):
         self.api_key = api_key or settings.OPENAI_API_KEY
         self.model = model or settings.OPENAI_MODEL
@@ -57,7 +58,8 @@ class LLMProvider:
         
         self.client = OpenAI(
             api_key=self.api_key,
-            timeout=self.timeout
+            timeout=self.timeout,
+            base_url=base_url
         )
     
     def call(

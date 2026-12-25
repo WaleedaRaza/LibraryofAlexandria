@@ -1,0 +1,15 @@
+<article class="memory-message memory-message-{{ message.role }}">
+  <span>{{ 'YOU' if message.role == 'user' else 'LIBRARIAN' }}{% if message.extras.pushed_back %} · PUSHING BACK{% endif %}</span>
+  <p class="librarian-text">{{ message.content }}</p>
+  {% if message.extras.sources %}<div class="memory-message-sources">{% for source in message.extras.sources %}<a href="{{ source.url }}">{{ source.title }}, page {{ source.page_number }}</a>{% endfor %}</div>{% endif %}
+  {% if message.extras.books %}
+  <ul class="profile-recs">
+    {% for book in message.extras.books %}
+    <li><strong>{% if book.book_id %}<a href="/library/book/{{ book.book_id|urlencode }}">{{ book.title }}</a>{% else %}{{ book.title }}{% endif %}</strong>{% if book.author %}<small>{{ book.author }}</small>{% endif %}
+      <p>{{ book.why }}</p>
+      <p class="librarian-because">From your card, {{ book.card_label|lower }}: {{ book.card_line }}</p>
+      {% if not book.book_id %}<form method="post" action="/librarian/find"><input type="hidden" name="message" value="{{ message.id }}"><input type="hidden" name="book" value="{{ loop.index0 }}"><button class="text-action" type="submit">Find me a copy</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</article>
