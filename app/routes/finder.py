@@ -67,6 +67,10 @@ async def quick_find(request: Request, user=Depends(get_current_user_required)):
             "score": row.get("score"),
             "domain": row.get("domain"),
             "edition_fit": row.get("edition_fit"),
+            "edition_kind": row.get("edition_kind") or "complete",
+            "edition_label": row.get("edition_label") or "",
+            "translator": row.get("translator") or "",
+            "language_note": row.get("language_note") or "",
             "reasons": row.get("reasons") or [],
         }
         for row in rows

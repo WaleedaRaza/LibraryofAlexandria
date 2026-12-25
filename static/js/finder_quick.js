@@ -20,7 +20,8 @@
 
   // A result with a book-like page count and a strong score gets the eye (looks real);
   // anything thinner gets the feather (worth a closer look).
-  const isStrong = (item) => ((item.page_count || 0) >= 60 || (item.size_bytes || 0) >= 1048576) && (item.score || 0) >= 55;
+  const isStrong = (item) => ((item.page_count || 0) >= 60 || (item.size_bytes || 0) >= 1048576) && (item.score || 0) >= 55
+    && (!item.edition_kind || item.edition_kind === 'complete');
 
   // "Send to Waleed" is the only way the contribute form appears: it opens prefilled with
   // the search and the chosen link, so contributing stays a deliberate second step.
@@ -52,7 +53,16 @@
     const facts = document.createElement('span');
     const pages = item.page_count ? `${item.page_count} pages` : item.size_bytes ? `${(item.size_bytes / 1048576).toFixed(1)} MB PDF` : 'page count unverified';
     const fit = item.edition_fit && item.edition_fit !== 'length unknown' ? ` · ${item.edition_fit}` : '';
-    facts.textContent = `${item.domain || 'Public source'} · ${pages}${fit}`;
+    const translator = item.translator ? ` · tr. ${item.translator}` : '';
+    const language = item.language_note ? ` · ${item.language_note}` : '';
+    facts.textContent = `${item.domain || 'Public source'} · ${pages}${fit}${translator}${language}`;
+    if (item.edition_label) {
+      // Commentary, single parts and summaries are shown, but named for what they are.
+      const kind = document.createElement('em');
+      kind.className = 'quick-result-kind';
+      kind.textContent = item.edition_label;
+      title.append(' ', kind);
+    }
     const reasons = document.createElement('small');
     reasons.textContent = (item.reasons || []).slice(0, 3).join(' · ');
     copy.append(title, facts, reasons);
