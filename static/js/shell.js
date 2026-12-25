@@ -133,6 +133,63 @@
     });
   }
 
+  /* ── Book card: save and reading status change in place, without leaving the pop-up. ── */
+  const postJson = async (form) => {
+    const response = await fetch(form.action, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: new FormData(form),
+      credentials: 'same-origin',
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  };
+  const paintCard = (card, data) => {
+    const save = card.querySelector('[data-save-toggle]');
+    if (save && typeof data.saved === 'boolean') {
+      const id = save.dataset.book;
+      save.dataset.saved = String(data.saved);
+      save.action = `${data.saved ? '/library/unsave/' : '/library/save/'}${encodeURIComponent(id)}`;
+      const button = save.querySelector('button');
+      button.classList.toggle('is-saved', data.saved);
+      button.setAttribute('aria-pressed', String(data.saved));
+      save.querySelector('[data-save-label]').textContent = data.saved ? 'In my library' : 'Save to my library';
+    }
+    if ('status' in data) {
+      card.querySelectorAll('.status-step').forEach((step) => {
+        const on = step.dataset.status === data.status;
+        step.classList.toggle('on', on);
+        step.setAttribute('aria-pressed', String(on));
+      });
+    }
+  };
+  document.addEventListener('submit', async (event) => {
+    const form = event.target.closest('[data-status-form], [data-save-toggle]');
+    if (!form) return;
+    const card = form.closest('[data-book-card]');
+    if (!card) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      paintCard(card, await postJson(form));
+    } catch (_) {
+      form.submit(); // fall back to the plain form post
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-focus-ask]');
+    if (!link) return;
+    const card = link.closest('[data-book-card]');
+    const input = card && card.querySelector('.ask-book input[name="question"]');
+    if (!input) return;
+    event.preventDefault();
+    input.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    input.focus({ preventScroll: true });
+  });
+
   /* ── Topbar height: the sticky rail and anchor offsets follow the real header, which wraps on phones. ── */
   const topbar = document.querySelector('.topbar');
   if (topbar && 'ResizeObserver' in window) {

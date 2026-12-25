@@ -1,11 +1,14 @@
 """Catalog, covers, personal shelf, and reading memory."""
 
+import json
 import random
 import re
 import logging
 import asyncio
 import time
 from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -21,6 +24,7 @@ from ..services.link_cover import render_link_cover
 from ..services.memory_companion_service import MemoryCompanionService
 from ..services.user_service import UserService
 from ..services.source_service import readable_book
+from ..services.reading_access import can_read, open_reading_mode, open_to_guests, public_domain_text
 from .auth import get_current_user_optional, get_current_user_required
 
 router = APIRouter()
@@ -29,26 +33,30 @@ _memory_chat_times: dict[str, list[float]] = defaultdict(list)
 _memory_chat_slots = asyncio.Semaphore(3)
 
 
-# Signed cover URLs keyed by book id: (url or None, monotonic expiry). A
-# catalog page asks for ~50 covers at once; signing each one against storage
-# on every visit made a single page load fill the whole service.
-_cover_urls: dict[str, tuple[str | None, float]] = {}
-_COVER_URL_REUSE_SECONDS = 600
+COVER_DIR_NAME = ("library", "covers")
 
 
-def _cached_cover_url(book: dict) -> str | None:
-    now = time.monotonic()
-    hit = _cover_urls.get(book["id"])
-    if hit and hit[1] > now:
-        return hit[0]
+@lru_cache(maxsize=1)
+def _cover_sources() -> dict[str, str]:
+    """Where admin/build_covers.py found each cover: pdf, openlibrary:<id> or none."""
+    path = Path(__file__).resolve().parents[2].joinpath(*COVER_DIR_NAME) / "sources.json"
     try:
-        url = AssetService().signed_cover_url(book)
-    except Exception as exc:
-        logger.info("Falling back to generated cover for %s (%s)", book["id"], type(exc).__name__)
-        url = None
-    reuse = min(_COVER_URL_REUSE_SECONDS, max(60, settings.PDF_SIGNED_URL_TTL - 120))
-    _cover_urls[book["id"]] = (url, now + reuse)
-    return url
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _open_library_cover_id(book_id: str) -> str | None:
+    source = _cover_sources().get(book_id, "")
+    return source.split(":", 1)[1] if source.startswith("openlibrary:") else None
+
+
+def has_cover_image(book_id: str) -> bool:
+    """True when the book has real cover art (built by admin/build_covers.py)."""
+    return (
+        (settings.BASE_DIR.joinpath(*COVER_DIR_NAME) / f"{book_id}.jpg").is_file()
+        or _open_library_cover_id(book_id) is not None
+    )
 
 
 @router.get("/book/{book_id}/cover")
@@ -71,15 +79,15 @@ def book_cover(book_id: str, request: Request):
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
-    cover_dir = settings.BASE_DIR / "library" / "covers"
-    cover_path = cover_dir / f"{book_id}.jpg"
+    cover_path = settings.BASE_DIR.joinpath(*COVER_DIR_NAME) / f"{book_id}.jpg"
     if not cover_path.exists():
+        # Development fallback: render page one of a PDF that is on this disk.
         pdf_path = AssetService().local_pdf(book)
         if pdf_path:
             try:
                 import fitz
 
-                cover_dir.mkdir(parents=True, exist_ok=True)
+                cover_path.parent.mkdir(parents=True, exist_ok=True)
                 document = fitz.open(str(pdf_path))
                 page = document[0]
                 pixmap = page.get_pixmap(matrix=fitz.Matrix(1.15, 1.15), alpha=False)
@@ -87,23 +95,26 @@ def book_cover(book_id: str, request: Request):
                 document.close()
             except Exception as exc:
                 raise HTTPException(status_code=503, detail="Cover is not ready") from exc
+        elif cover_id := _open_library_cover_id(book_id):
+            # Matched an Open Library cover whose image the build machine could
+            # not download: let the browser fetch it from Open Library directly.
+            return RedirectResponse(
+                f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg", status_code=302,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
         else:
-            # Covers are an enhancement, never a prerequisite for opening the
-            # catalog. Older catalog rows can point at cover objects that were
-            # never generated (or have since been removed). Storage clients
-            # raise for those misses, so degrade to the deterministic SVG cover
-            # instead of turning an ordinary image request into a 500.
-            signed_url = _cached_cover_url(book)
-            if signed_url:
-                return RedirectResponse(
-                    signed_url, status_code=307,
-                    headers={"Cache-Control": "private, max-age=300"},
-                )
+            # No cover art for this book (admin/build_covers.py found neither a
+            # cover page in the PDF nor a matching Open Library cover): draw one.
+            # Kept short so a cover built later shows up within the hour.
             return Response(
                 render_link_cover(book), media_type="image/svg+xml",
-                headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
+                headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
             )
-    return FileResponse(cover_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    # Cover files only change with a deploy, so let browsers and the hosting CDN keep them.
+    return FileResponse(
+        cover_path, media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400, s-maxage=604800"},
+    )
 
 
 def reading_snapshot(user) -> dict[str, str]:
@@ -137,8 +148,8 @@ def _href(base: dict, **overrides) -> str:
     return "/library" + (f"?{query}" if query else "")
 
 
-GUEST_PREVIEW_BOOKS = 30
-GUEST_SEARCH_BOOKS = 12
+# "Choose by cover" prefers books with real cover art once at least this many have it.
+MIN_COVERED_POOL = 30
 
 
 def _discovery_pool(books: list[dict]) -> list[dict]:
@@ -165,6 +176,11 @@ def _discovery_pool(books: list[dict]) -> list[dict]:
             continue
         seen.add(key)
         clean.append(book)
+    # "Choose by cover" is about the cover art, so show books that have real
+    # covers whenever there are enough of them.
+    with_covers = [book for book in clean if has_cover_image(book["id"])]
+    if len(with_covers) > MIN_COVERED_POOL:
+        return with_covers
     return clean or books
 
 
@@ -250,16 +266,13 @@ def render_shelf(
     books.sort(key=lambda item: ((item.get("title") or "").casefold(), (item.get("author") or "").casefold()))
     discovery_pool = _discovery_pool(books)
     random.shuffle(discovery_pool)
-    discovery_books = discovery_pool[:1]
+    discovery_books = discovery_pool[:6]
     vault_total = len(books)
     match_total = len(books)
-    # Visitors without an account see a look inside, not the whole shelf: a changing handful of
-    # covers, or the first few matches for a search. The full A-Z and by-author views open on sign-in.
-    guest_preview = user is None and not include_drafts
-    if guest_preview:
-        browse = "books"
-        books = sorted(books[:GUEST_SEARCH_BOOKS] if search else discovery_pool[1:1 + GUEST_PREVIEW_BOOKS],
-                       key=lambda item: ((item.get("title") or "").casefold(), (item.get("author") or "").casefold()))
+    # The whole catalog is open to browse and search, signed in or not: seeing what is
+    # here (and that you can ask for what is not) is the point of the first visit.
+    # Opening a book is a separate rule (OPEN_READING, services/reading_access.py).
+    guest_preview = False
     alphabet_groups: list[dict] = []
     for book in (() if guest_preview else books):
         letter = _title_letter(book.get("title") or "")
@@ -533,12 +546,21 @@ def book_detail(
             "preview_links": include_drafts,
             "other_editions": other_editions,
             "suggested_questions": _suggested_questions(book_id),
+            "can_read": can_read(book, user),
+            "open_to_guests": open_to_guests(book),
+            "public_domain": public_domain_text(book),
+            "open_reading": open_reading_mode(),
         },
     )
 
 
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
 @router.post("/book/{book_id}/status")
 def set_book_status(
+    request: Request,
     book_id: str,
     status: str = Form(...),
     next: str = Form(""),
@@ -549,19 +571,26 @@ def set_book_status(
     if not readable_book(book_id, user):
         raise HTTPException(status_code=404, detail="Book not found")
     UserService().set_reading_status(user["id"], book_id, status)
+    if _wants_json(request):
+        # The book pop-up changes status in place, without leaving the shelf.
+        return JSONResponse({"status": status, "saved": True})
     destination = "/library/my" if next == "/library/my" else f"/library/book/{book_id}"
     return RedirectResponse(destination, status_code=303)
 
 
 @router.post("/save/{book_id}")
-def save_book(book_id: str, user=Depends(get_current_user_required)):
+def save_book(request: Request, book_id: str, user=Depends(get_current_user_required)):
     if not readable_book(book_id, user):
         raise HTTPException(status_code=404, detail="Book not found")
     UserService().save_book(user["id"], book_id)
+    if _wants_json(request):
+        return JSONResponse({"saved": True, "status": UserService().get_reading_status(user["id"], book_id)})
     return RedirectResponse(f"/library/book/{book_id}", status_code=303)
 
 
 @router.post("/unsave/{book_id}")
-def unsave_book(book_id: str, user=Depends(get_current_user_required)):
+def unsave_book(request: Request, book_id: str, user=Depends(get_current_user_required)):
     UserService().unsave_book(user["id"], book_id)
+    if _wants_json(request):
+        return JSONResponse({"saved": False, "status": None})
     return RedirectResponse(f"/library/book/{book_id}", status_code=303)

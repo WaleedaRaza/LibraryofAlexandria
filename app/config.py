@@ -27,7 +27,7 @@ class Settings:
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
     PUBLIC_BASE_URL: Optional[str] = os.getenv("PUBLIC_BASE_URL")
     GOOGLE_AUTH_ENABLED: bool = os.getenv("GOOGLE_AUTH_ENABLED", "false").lower() == "true"
-    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "43")
+    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "44")
     
     @property
     def is_production(self) -> bool:
@@ -86,6 +86,9 @@ class Settings:
     OWN_KEY_ENABLED: bool = os.getenv("OWN_KEY_ENABLED", "false").lower() == "true"
     KMS_KEY_NAME: Optional[str] = os.getenv("KMS_KEY_NAME")
     SEALS_ENABLED: bool = os.getenv("SEALS_ENABLED", "false").lower() == "true"
+    # Who can open a book without an account: "off" (members only), "public_domain"
+    # (books whose original text is out of copyright) or "all". Off until the owner chooses.
+    OPEN_READING: str = os.getenv("OPEN_READING", "off").strip().lower()
     
     # Legacy - kept for reference but no longer used
     # DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")

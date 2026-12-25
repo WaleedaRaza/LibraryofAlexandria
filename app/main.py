@@ -86,7 +86,7 @@ async def add_process_time_header(request: Request, call_next):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     csp = ("default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; "
            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-           "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co; "
+           "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co https://covers.openlibrary.org https://*.archive.org; "
            "connect-src 'self' https://*.supabase.co https://storage.googleapis.com; "
            "worker-src 'self' blob: https://cdnjs.cloudflare.com; "
            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")

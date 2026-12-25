@@ -43,15 +43,3 @@ class AssetService:
         if settings.GCS_LIBRARY_BUCKET and not book.get("submission_id"):
             return self.signed_pdf_url(book) or f"/read/{quote(book['id'], safe='')}/pdf"
         return f"/read/{quote(book['id'], safe='')}/pdf"
-
-    def signed_cover_url(self, book: dict) -> Optional[str]:
-        if is_sqlite_mode() or book.get("submission_id"):
-            return None
-        cover_key = f"covers/{book['id']}.jpg"
-        response = get_supabase().storage.from_(settings.SUPABASE_STORAGE_BUCKET).create_signed_url(
-            cover_key,
-            settings.PDF_SIGNED_URL_TTL,
-        )
-        if isinstance(response, dict):
-            return response.get("signedURL") or response.get("signed_url")
-        return getattr(response, "signed_url", None)

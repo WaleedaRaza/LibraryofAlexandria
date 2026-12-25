@@ -26,11 +26,29 @@ import httpx
 from ddgs import DDGS
 from pypdf import PdfReader
 
+from .finder_identity import (
+    best_title_overlap,
+    catalog_rank,
+    named_languages,
+    plausible_person,
+    edition_kind,
+    language_names,
+    request_language,
+    search_phrases,
+    token_overlap,
+    translator_from,
+)
+
 
 logger = logging.getLogger(__name__)
 
 MAX_BOOKS_PER_JOB = 500
 ARCHIVE_ITEMS_PER_BOOK = 5
+ARCHIVE_ITEMS_AUTHORLESS = 10  # scriptures, epics, anonymous works: no creator to narrow on
+ARCHIVE_PDFS_PER_ITEM = 3
+# Catalog rows read per pass (one small JSON reply). A bare title like "Quran" matches
+# thousands of uploads; the best-credited editions sit outside the top 40 by downloads.
+ARCHIVE_CATALOG_SLATE = 100
 ARCHIVE_PDF_FORMATS = {"Text PDF", "Image Container PDF", "Additional Text PDF"}
 MAX_CANDIDATES_PER_BOOK = 18
 FULL_INSPECTIONS_PER_BOOK = 4
@@ -222,15 +240,11 @@ def _institutional_host(host: str) -> bool:
 
 
 def _token_overlap(needle: str, haystack: str) -> float:
-    tokens = {token for token in re.findall(r"[a-z0-9]+", needle.casefold()) if len(token) > 2}
-    if not tokens:
-        return 0.0
-    haystack_tokens = set(re.findall(r"[a-z0-9]+", haystack.casefold()))
-    return len(tokens & haystack_tokens) / len(tokens)
+    return token_overlap(needle, haystack)
 
 
 def _title_overlap(book: dict[str, str], item: dict[str, Any]) -> float:
-    return _token_overlap(book["title"], _identity_text(item["title"], item["url"]))
+    return best_title_overlap(book["title"], _identity_text(item["title"], item["url"]))
 
 
 def _identity_text(result_title: str, url: str) -> str:
@@ -322,6 +336,21 @@ def assess_edition(book: dict[str, str], item: dict[str, Any], expected_pages: i
             item["reasons"].append("plausible edition length")
         else:
             item["edition_fit"] = "check edition"
+    # Reclassify with the real page count: a 20-page "Quran" is a surah, whatever its name.
+    kind = edition_kind(book, _identity_text(item.get("title", ""), item.get("url", "")), pages)
+    if kind["kind"] != item.get("edition_kind", "complete"):
+        if kind["kind"] != "complete" and item.get("edition_kind", "complete") == "complete":
+            item["score"] += kind["adjust"]
+            item["reasons"].append(f"{kind['label']} ({kind['evidence']})")
+        item["edition_kind"], item["edition_label"] = kind["kind"], kind["label"]
+    wanted_language = request_language(book)
+    languages = item.get("languages") or []
+    if languages and wanted_language not in languages:
+        item["score"] -= 14
+        item["reasons"].append(f"{' and '.join(languages[:2])} edition")
+        item["language_note"] = f"{', '.join(languages[:2])} only"
+    elif len(languages) > 1:
+        item["language_note"] = " and ".join(languages[:2])
     if item.get("summary_warning"):
         item["score"] -= 38
         item["reasons"].append("summary or guide on opening pages")
@@ -343,8 +372,8 @@ def _initial_candidate(result: dict[str, Any], book: dict[str, str], query: str,
     host = _host(url)
     identity_text = _identity_text(result_title, url)
     haystack = f"{identity_text} {snippet}"
-    title_match = _token_overlap(book["title"], identity_text)
-    snippet_match = _token_overlap(book["title"], snippet)
+    title_match = best_title_overlap(book["title"], identity_text)
+    snippet_match = best_title_overlap(book["title"], snippet)
     author_match = _token_overlap(book["author"], haystack) if book["author"] else 0.0
 
     score = max(0, 22 - rank)
@@ -381,8 +410,14 @@ def _initial_candidate(result: dict[str, Any], book: dict[str, str], query: str,
         if term in lowered:
             score += penalty
             reasons.append(term)
+    kind = edition_kind(book, identity_text)
+    if kind["adjust"]:
+        score += kind["adjust"]
+        reasons.append(f"{kind['label']} ({kind['evidence']})")
 
     return {
+        "edition_kind": kind["kind"],
+        "edition_label": kind["label"],
         "title": result_title,
         "url": url,
         "final_url": url,
@@ -408,17 +443,118 @@ def _search_queries(book: dict[str, str], *, broad: bool = False) -> list[str]:
     title = book["title"].replace('"', " ").strip()
     author = book["author"].replace('"', " ").strip()
     identity = f'"{title}" "{author}"' if author else f'"{title}"'
+    others = [phrase for phrase in search_phrases(title)[1:] if len(phrase) > 3][:3]
     if broad:
         alias = SEARCH_ALIASES.get(title.casefold(), title)
-        return [
+        queries = [
             f'"{alias}" pdf {author}',
             f"{alias} {author} complete book pdf",
         ]
-    return [
+        if others:
+            # Another spelling of the same work, e.g. "Koran" for "Quran".
+            queries.append(f'"{others[0]}" {author} english translation pdf'.replace("  ", " "))
+        return queries
+    queries = [
         f"{identity} filetype:pdf",
         f"{identity} PDF full text",
         f'(site:gutenberg.org OR site:archive.org/download OR site:loc.gov OR site:oapen.org) {identity}',
     ]
+    if others:
+        either = " OR ".join(f'"{phrase}"' for phrase in [title, *others])
+        queries.append(f"({either}) {author} filetype:pdf".replace("  ", " "))
+    return queries
+
+
+def _archive_query(book: dict[str, str], *, english_only: bool) -> str:
+    phrases = search_phrases(book["title"])
+    titles = " OR ".join(f'"{phrase}"' for phrase in phrases)
+    query = f"title:({titles}) AND mediatype:texts AND format:(PDF)"
+    author_tokens = [token for token in re.findall(r"[A-Za-z][A-Za-z'\-]+", book["author"]) if len(token) > 2]
+    if author_tokens:
+        query += f" AND creator:({author_tokens[-1]})"
+    if english_only:
+        query += " AND language:(eng OR english OR English)"
+    return query
+
+
+def _archive_item_files(client: httpx.Client, doc: dict[str, Any], book: dict[str, str]) -> list[dict[str, Any]]:
+    """The downloadable PDFs of one archive item, with its catalog facts attached.
+
+    Lending-library items (access-restricted) are skipped outright: their PDFs are
+    encrypted loans of in-copyright books, never something to link a reader to.
+    """
+    identifier = str(doc.get("identifier") or "")
+    try:
+        response = client.get(f"https://archive.org/metadata/{identifier}")
+        response.raise_for_status()
+        record = response.json()
+    except (httpx.HTTPError, ValueError, json.JSONDecodeError):
+        return []
+    meta = record.get("metadata") or {}
+    if str(meta.get("access-restricted-item", "")).casefold() == "true":
+        return []
+
+    def text_of(value: Any) -> str:
+        return "; ".join(str(part) for part in value) if isinstance(value, list) else str(value or "")
+
+    creator_text = text_of(meta.get("creator") or doc.get("creator"))
+    item_title = text_of(meta.get("title") or doc.get("title")) or identifier
+    description = re.sub(r"<[^>]+>", " ", text_of(meta.get("description")))[:600]
+    wanted_language = request_language(book)
+    languages = named_languages(item_title) or language_names(meta.get("language") or doc.get("language"))
+    translator = translator_from(item_title, description)
+    first_creator = creator_text.split(";")[0].strip()
+    if not translator and not book["author"] and plausible_person(first_creator):
+        # A scripture or anonymous work: the catalogued creator is nearly always the translator.
+        translator = first_creator[:80]
+    pdfs = []
+    for entry in record.get("files") or []:
+        name = str(entry.get("name") or "")
+        fmt = str(entry.get("format") or "")
+        lowered = name.casefold()
+        if not (fmt in ARCHIVE_PDF_FORMATS or lowered.endswith(".pdf")):
+            continue
+        if "encrypted" in fmt.casefold() or "_encrypted" in lowered or lowered.endswith("_bw.pdf") or "/" in name:
+            continue
+        size = int(entry["size"]) if str(entry.get("size", "")).isdigit() else None
+        if size is not None and size < 200_000:
+            continue  # covers, excerpts, and metadata stubs
+        if lowered.endswith("_text.pdf") and any(other.get("name") == name[:-9] + ".pdf" for other in record.get("files") or []):
+            continue  # the archive's OCR twin of a file already listed
+        pdfs.append((name, size))
+    if not pdfs:
+        return []
+    split = len(pdfs) > 4  # an item uploaded as many parts (30 juz, 12 books, volumes) or many languages
+
+    def file_order(pair: tuple[str, int | None]) -> tuple:
+        file_languages = named_languages(pair[0])
+        return (bool(file_languages) and wanted_language not in file_languages,
+                split and best_title_overlap(book["title"], pair[0]) < 0.75, -(pair[1] or 0))
+
+    pdfs.sort(key=file_order)
+    if split:
+        # Many files: keep the ones named for the work; failing that, only the largest.
+        named = [pair for pair in pdfs if best_title_overlap(book["title"], pair[0]) >= 0.75]
+        pdfs = named or pdfs[:1]
+    results = []
+    for position, (name, size) in enumerate(pdfs[:ARCHIVE_PDFS_PER_ITEM]):
+        file_languages = named_languages(name)
+        if file_languages and wanted_language not in file_languages:
+            continue  # Tamil.pdf inside a many-language upload
+
+        results.append({
+            "href": f"https://archive.org/download/{identifier}/{quote(name)}",
+            "title": f"{item_title} — {name}",
+            "body": f"{creator_text} · Internet Archive item {identifier}",
+            "archive_identifier": identifier,
+            "archive_downloads": int(doc.get("downloads") or 0),
+            "archive_split_part": split and position > 0,
+            "archive_file_count": len(pdfs),
+            "size_bytes": size,
+            "languages": file_languages or languages,
+            "translator": translator,
+        })
+    return results
 
 
 def _archive_results(book: dict[str, str]) -> list[dict[str, Any]]:
@@ -426,53 +562,40 @@ def _archive_results(book: dict[str, str]) -> list[dict[str, Any]]:
 
     Web search engines rate-limit datacenter traffic, so this keyless catalog API is the
     finder's dependable backbone: it answers in about a second and names the exact files.
+    Every known spelling of the title is searched at once, and for a Latin-script request
+    an English-language pass runs beside the open one, so the most-downloaded Arabic or
+    Urdu uploads cannot crowd every translation out of the top rows.
     """
-    title = book["title"].replace('"', " ").strip()
-    author_tokens = [token for token in re.findall(r"[A-Za-z][A-Za-z'\-]+", book["author"]) if len(token) > 2]
-    query = f'title:("{title}") AND mediatype:texts AND format:(PDF)'
-    if author_tokens:
-        query += f' AND creator:({author_tokens[-1]})'
+    rows = ARCHIVE_ITEMS_PER_BOOK if book["author"] else ARCHIVE_ITEMS_AUTHORLESS
+    passes = [False, True] if request_language(book) == "English" else [False]
+    docs: OrderedDict[str, dict[str, Any]] = OrderedDict()
     results: list[dict[str, Any]] = []
     try:
         with httpx.Client(timeout=httpx.Timeout(8.0, connect=4.0), headers={"User-Agent": "WaleedsReadingDesk/1.0 (+public book discovery)"}) as client:
-            response = client.get(
-                "https://archive.org/advancedsearch.php",
-                params={"q": query, "fl[]": ["identifier", "title", "creator", "downloads"], "rows": ARCHIVE_ITEMS_PER_BOOK,
-                        "sort[]": "downloads desc", "output": "json"},
-            )
-            response.raise_for_status()
-            docs = response.json().get("response", {}).get("docs", [])
-            for doc in docs:
-                identifier = str(doc.get("identifier") or "")
-                if not identifier:
-                    continue
-                try:
-                    files = client.get(f"https://archive.org/metadata/{identifier}/files").json().get("result", [])
-                except (httpx.HTTPError, ValueError):
-                    continue
-                creator = doc.get("creator")
-                creator_text = " ".join(creator) if isinstance(creator, list) else str(creator or "")
-                for entry in files:
-                    name = str(entry.get("name") or "")
-                    fmt = str(entry.get("format") or "")
-                    lowered = name.casefold()
-                    if not (fmt in ARCHIVE_PDF_FORMATS or lowered.endswith(".pdf")):
-                        continue
-                    if "encrypted" in fmt.casefold() or "_encrypted" in lowered or lowered.endswith("_bw.pdf") or "/" in name:
-                        continue
-                    size = int(entry["size"]) if str(entry.get("size", "")).isdigit() else None
-                    if size is not None and size < 200_000:
-                        continue  # covers, excerpts, and metadata stubs
-                    results.append({
-                        "href": f"https://archive.org/download/{identifier}/{quote(name)}",
-                        "title": f"{doc.get('title') or identifier} — {name}",
-                        "body": f"{creator_text} · Internet Archive item {identifier}",
-                        "archive_identifier": identifier,
-                        "archive_downloads": int(doc.get("downloads") or 0),
-                        "size_bytes": size,
-                    })
+            for english_only in reversed(passes):
+                # Ask for a wide slate; it is cheap. Files are fetched only for the best few.
+                response = client.get(
+                    "https://archive.org/advancedsearch.php",
+                    params={"q": _archive_query(book, english_only=english_only),
+                            "fl[]": ["identifier", "title", "creator", "downloads", "language"], "rows": ARCHIVE_CATALOG_SLATE,
+                            "sort[]": "downloads desc", "output": "json"},
+                )
+                response.raise_for_status()
+                for doc in response.json().get("response", {}).get("docs", []):
+                    identifier = str(doc.get("identifier") or "")
+                    if identifier and identifier not in docs:
+                        docs[identifier] = doc
+
+            def text_of(value: Any) -> str:
+                return "; ".join(str(part) for part in value) if isinstance(value, list) else str(value or "")
+
+            picked = sorted(docs.values(), key=lambda doc: catalog_rank(
+                book, text_of(doc.get("title")), text_of(doc.get("creator")), int(doc.get("downloads") or 0)))[:rows]
+            with ThreadPoolExecutor(max_workers=6, thread_name_prefix="ArchiveMeta") as pool:
+                for files in pool.map(lambda doc: _archive_item_files(client, doc, book), picked):
+                    results.extend(files)
     except (httpx.HTTPError, ValueError, json.JSONDecodeError) as exc:
-        logger.warning("Internet Archive search failed for %r: %s", title, exc)
+        logger.warning("Internet Archive search failed for %r: %s", book["title"], exc)
     return results
 
 
@@ -508,6 +631,13 @@ def _search_web(book: dict[str, str], *, broad: bool = False) -> list[dict[str, 
                     if (result.get("archive_downloads") or 0) >= 1000:
                         candidate["score"] += 6
                         candidate["reasons"].append("widely downloaded")
+                    if result.get("archive_split_part"):
+                        candidate["score"] -= 10
+                        candidate["reasons"].append(f"one of {result['archive_file_count']} files in this upload")
+                    candidate["languages"] = result.get("languages") or []
+                    candidate["translator"] = result.get("translator") or ""
+                    if candidate["translator"]:
+                        candidate["reasons"].append(f"translated by {candidate['translator']}")
                 normalized = candidate["url"].split("#", 1)[0].rstrip("/")
                 current = candidates.get(normalized)
                 if not current or candidate["score"] > current["score"]:
@@ -586,7 +716,7 @@ def pdf_book_evidence(data: bytes, book: dict[str, str]) -> dict[str, Any]:
         reader = PdfReader(io.BytesIO(data), strict=False)
         front = " ".join((reader.pages[index].extract_text() or "")[:4000] for index in range(min(3, len(reader.pages))))
         if front.strip():
-            evidence["title_page_match"] = round(_token_overlap(book["title"], front), 2)
+            evidence["title_page_match"] = round(best_title_overlap(book["title"], front), 2)
             evidence["author_page_match"] = round(_token_overlap(book["author"], front), 2) if book["author"] else None
             lowered = front[:6000].casefold()
             evidence["summary_warning"] = any(marker in lowered for marker in (

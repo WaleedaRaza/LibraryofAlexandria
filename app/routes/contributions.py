@@ -110,6 +110,7 @@ async def find_source(request: Request, user=Depends(get_current_user_required))
     return {"results": [
         {"title": row.get("title"), "url": row.get("final_url") or row.get("url"), "page_count": row.get("page_count"),
          "score": row.get("score"), "source_domain": row.get("domain"),
-         "viewable": row.get("viewable"), "edition_fit": row.get("edition_fit")}
+         "viewable": row.get("viewable"), "edition_fit": row.get("edition_fit"),
+         "edition_label": row.get("edition_label") or "", "translator": row.get("translator") or ""}
         for row in results if row.get("viewable") and str(row.get("url", "")).startswith(("https://", "http://"))
     ][:10]}
