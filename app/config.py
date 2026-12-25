@@ -27,7 +27,7 @@ class Settings:
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
     PUBLIC_BASE_URL: Optional[str] = os.getenv("PUBLIC_BASE_URL")
     GOOGLE_AUTH_ENABLED: bool = os.getenv("GOOGLE_AUTH_ENABLED", "false").lower() == "true"
-    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "42")
+    ASSET_VERSION: str = os.getenv("ASSET_VERSION", "44")
     
     @property
     def is_production(self) -> bool:
@@ -79,6 +79,13 @@ class Settings:
     SOURCE_FINDER_ENABLED: bool = os.getenv("SOURCE_FINDER_ENABLED", "true").lower() == "true"
     # Name Ten stays dark until launch; /ten 404s and the nav link is hidden while false.
     NAME_TEN_ENABLED: bool = os.getenv("NAME_TEN_ENABLED", "false").lower() == "true"
+    SCHOLIA_ENABLED: bool = os.getenv("SCHOLIA_ENABLED", "false").lower() == "true"
+    PROFILES_ENABLED: bool = os.getenv("PROFILES_ENABLED", "false").lower() == "true"
+    LIBRARIAN_ENABLED: bool = os.getenv("LIBRARIAN_ENABLED", "false").lower() == "true"
+    # Readers' own keys need a Cloud KMS key: projects/P/locations/L/keyRings/R/cryptoKeys/K
+    OWN_KEY_ENABLED: bool = os.getenv("OWN_KEY_ENABLED", "false").lower() == "true"
+    KMS_KEY_NAME: Optional[str] = os.getenv("KMS_KEY_NAME")
+    SEALS_ENABLED: bool = os.getenv("SEALS_ENABLED", "false").lower() == "true"
     # Who can open a book without an account: "off" (members only), "public_domain"
     # (books whose original text is out of copyright) or "all". Off until the owner chooses.
     OPEN_READING: str = os.getenv("OPEN_READING", "off").strip().lower()
@@ -90,6 +97,7 @@ class Settings:
     USE_MOCK_AGENTS: bool = os.getenv("USE_MOCK_AGENTS", "true").lower() == "true"
     OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
     OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini")
     
     # Auth
     SESSION_COOKIE_NAME: str = "__session"  # Firebase Hosting forwards this cookie.

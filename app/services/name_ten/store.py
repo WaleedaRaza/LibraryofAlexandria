@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from ...db.database import get_db, get_supabase, is_sqlite_mode
 
@@ -333,6 +333,19 @@ def get_ten(user_id: str) -> list[dict]:
     return get_supabase().table("shelf_item").select("*").eq("user_id", user_id).order("position").execute().data or []
 
 
+def blazon_of(user_id: str, combo_hash: str) -> dict | None:
+    """The blazon judged for this exact ten, from the reader's latest play of it."""
+    if is_sqlite_mode():
+        row = get_db().execute("SELECT verdict_json FROM ten_play WHERE user_id = ? AND combo_hash = ? "
+                               "AND verdict_json IS NOT NULL ORDER BY created_at DESC LIMIT 1", (user_id, combo_hash)).fetchone()
+        verdict = json.loads(row[0]) if row else {}
+    else:
+        rows = get_supabase().table("ten_play").select("verdict_json").eq("user_id", user_id).eq(
+            "combo_hash", combo_hash).not_.is_("verdict_json", "null").order("created_at", desc=True).limit(1).execute().data
+        verdict = rows[0]["verdict_json"] if rows else {}
+    return (verdict or {}).get("shield")
+
+
 def badge_counts(user_id: str) -> dict[str, int]:
     if is_sqlite_mode():
         rows = get_db().execute("SELECT badge_key, count(*) AS n FROM user_badge WHERE user_id = ? GROUP BY badge_key",
@@ -352,3 +365,96 @@ def user_by_username(username: str) -> dict | None:
         return dict(row) if row else None
     rows = get_supabase().table("users").select(fields).eq("username", username).limit(1).execute().data
     return rows[0] if rows else None
+
+
+# --- petitions and seals ------------------------------------------------------
+
+def get_reading(combo_hash: str) -> dict | None:
+    if is_sqlite_mode():
+        row = get_db().execute("SELECT reading_json FROM ten_reading WHERE combo_hash = ?", (combo_hash,)).fetchone()
+        return json.loads(row[0]) if row else None
+    rows = get_supabase().table("ten_reading").select("reading_json").eq("combo_hash", combo_hash).limit(1).execute().data
+    return rows[0]["reading_json"] if rows else None
+
+
+def save_reading(combo_hash: str, reading: dict) -> None:
+    """The first reading of a list stands; a later one never replaces it."""
+    if is_sqlite_mode():
+        db = get_db()
+        with db:
+            db.execute("INSERT OR IGNORE INTO ten_reading(combo_hash, reading_json) VALUES(?,?)",
+                       (combo_hash, json.dumps(reading)))
+        return
+    get_supabase().table("ten_reading").upsert({"combo_hash": combo_hash, "reading_json": reading},
+                                               on_conflict="combo_hash", ignore_duplicates=True).execute()
+
+
+def open_petition(play_id: str, petitioner: str, day: date) -> bool:
+    """Take today's petition before any model is asked. False when it is already taken."""
+    stale = datetime.now(timezone.utc) - timedelta(minutes=3)  # a weighing that never finished
+    if is_sqlite_mode():
+        db = get_db()
+        try:
+            with db:
+                db.execute("DELETE FROM ten_petition WHERE petitioner = ? AND outcome_json IS NULL AND created_at < ?",
+                           (petitioner, stale.strftime("%Y-%m-%d %H:%M:%S")))
+                db.execute("INSERT INTO ten_petition(play_id, petitioner, petition_day) VALUES(?,?,?)",
+                           (play_id, petitioner, day.isoformat()))
+            return True
+        except sqlite3.IntegrityError:
+            return False
+    table = get_supabase().table("ten_petition")
+    table.delete().eq("petitioner", petitioner).is_("outcome_json", "null").lt("created_at", stale.isoformat()).execute()
+    try:
+        get_supabase().table("ten_petition").insert(
+            {"play_id": play_id, "petitioner": petitioner, "petition_day": day.isoformat()}).execute()
+        return True
+    except Exception as exc:
+        if "duplicate key" in str(exc):
+            return False
+        raise
+
+
+def close_petition(play_id: str, outcome: dict | None) -> None:
+    """Record the outcome, or give the petition back when there is none."""
+    if is_sqlite_mode():
+        db = get_db()
+        with db:
+            if outcome is None:
+                db.execute("DELETE FROM ten_petition WHERE play_id = ? AND outcome_json IS NULL", (play_id,))
+            else:
+                db.execute("UPDATE ten_petition SET outcome_json = ? WHERE play_id = ?", (json.dumps(outcome), play_id))
+        return
+    table = get_supabase().table("ten_petition")
+    if outcome is None:
+        table.delete().eq("play_id", play_id).is_("outcome_json", "null").execute()
+    else:
+        table.update({"outcome_json": outcome}).eq("play_id", play_id).execute()
+
+
+def get_petition(play_id: str) -> dict | None:
+    """The outcome for a play, once there is one."""
+    if is_sqlite_mode():
+        row = get_db().execute("SELECT outcome_json FROM ten_petition WHERE play_id = ?", (play_id,)).fetchone()
+        return json.loads(row[0]) if row and row[0] else None
+    rows = get_supabase().table("ten_petition").select("outcome_json").eq("play_id", play_id).limit(1).execute().data
+    return rows[0]["outcome_json"] if rows else None
+
+
+def seals_of(user_id: str) -> list[dict]:
+    """Every seal this reader has been given, newest first, with the work keys that draw it."""
+    if is_sqlite_mode():
+        rows = [dict(row) for row in get_db().execute(
+            "SELECT t.play_id, t.outcome_json, t.petition_day FROM ten_petition t JOIN ten_play p ON p.id = t.play_id "
+            "WHERE p.user_id = ? AND t.outcome_json IS NOT NULL ORDER BY t.created_at DESC", (user_id,))]
+        for row in rows:
+            row["outcome_json"] = json.loads(row["outcome_json"])
+            row["keys"] = [item[0] for item in get_db().execute(
+                "SELECT work_key FROM ten_play_item WHERE play_id = ?", (row["play_id"],))]
+    else:
+        rows = get_supabase().table("ten_petition").select(
+            "play_id,outcome_json,petition_day,ten_play!inner(user_id,ten_play_item(work_key))"
+        ).eq("ten_play.user_id", user_id).not_.is_("outcome_json", "null").order("created_at", desc=True).execute().data or []
+        for row in rows:
+            row["keys"] = [item["work_key"] for item in row.pop("ten_play")["ten_play_item"]]
+    return [row for row in rows if row["outcome_json"].get("god")]

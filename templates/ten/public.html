@@ -22,6 +22,12 @@
     <p class="collection-eyebrow">{{ glyph('scroll', 14) }} Name ten · someone's ten</p>
   </header>
   <section class="ten-result">
+    {% if seal or shield %}
+    <figure class="ten-emblem{% if seal %} is-seal{% endif %}">
+      {% if seal %}<img src="{{ seal.image }}" alt="The seal of {{ seal.god }}" width="256" height="256"><figcaption><strong>Chosen by {{ seal.god }}</strong><span>{{ seal.title }}</span></figcaption>
+      {% else %}<img src="{{ shield.image }}" alt="The shield of this list" width="256" height="256"><figcaption><span>{{ shield.line }}</span></figcaption>{% endif %}
+    </figure>
+    {% endif %}
     <div class="ten-score">
       <span class="ten-score-number">{{ play.score }}</span>
       <p>{{ score_line|capitalize }}.</p>

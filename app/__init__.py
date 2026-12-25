@@ -45,3 +45,6 @@ def create_app() -> FastAPI:
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "templates"))
 templates.env.globals["asset_version"] = settings.ASSET_VERSION
 templates.env.globals["name_ten_enabled"] = lambda: settings.NAME_TEN_ENABLED
+templates.env.globals["librarian_enabled"] = lambda: settings.LIBRARIAN_ENABLED
+templates.env.globals["profiles_enabled"] = lambda: settings.PROFILES_ENABLED
+templates.env.globals["scholia_enabled"] = lambda: settings.SCHOLIA_ENABLED

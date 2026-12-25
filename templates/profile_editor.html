@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Your public page — LibXNDR{% endblock %}
+{% block content %}
+<section class="ten-shell profile-editor">
+  <header class="ten-head">
+    <h1>Your public page</h1>
+    <p class="ten-lede">{% if user.username %}<a href="/u/{{ user.username|urlencode }}">See it at /u/{{ user.username }}</a>. Your reading board, progress and private notes never appear there.{% else %}<a href="/account">Choose a username</a> to give your page an address.{% endif %}</p>
+  </header>
+  {% if error %}<p class="form-feedback error" role="alert">{{ error }}</p>{% endif %}
+  <form class="account-form" method="post" action="/account/profile">
+    <h2>About your reading</h2>
+    <label>What are you reading for?<input name="reading_for" maxlength="160" value="{{ about.reading_for }}" placeholder="Trying to understand why empires end"></label>
+    <label class="check-label"><input type="checkbox" name="hidden" value="true" {% if about.hidden %}checked{% endif %}> Hide my page. Notes you published stay in the books.</label>
+    <button class="btn btn-primary" type="submit">Save</button>
+  </form>
+  <form class="account-form" method="post" action="/account/profile/recommend">
+    <h2>Recommend a book</h2>
+    <label>Book<input name="title" required maxlength="300" value="{{ form.title or '' }}"></label>
+    <label>Author<input name="author" maxlength="200" value="{{ form.author or '' }}"></label>
+    <label>Good after reading (optional)<input name="after_title" maxlength="200" value="{{ form.after_title or '' }}"></label>
+    <label>Why<textarea name="reason" required minlength="10" maxlength="400" rows="3">{{ form.reason or '' }}</textarea></label>
+    <button class="btn btn-primary" type="submit">Add recommendation</button>
+  </form>
+  {% if recommendations %}
+  <section class="profile-part"><h2>Your recommendations</h2>
+    <ul class="profile-recs">{% for item in recommendations %}<li><strong>{{ item.title }}</strong><p>{{ item.reason }}</p>
+      <form method="post" action="/account/profile/withdraw"><input type="hidden" name="recommendation" value="{{ item.id }}"><button class="text-action" type="submit">Remove</button></form></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if scholia_enabled is defined and scholia_enabled() %}
+  <section class="profile-part"><h2>Pin your notes</h2>
+    {% if notes %}
+    <ol class="scholia-list">{% for note in notes %}<li class="scholion"><blockquote>{{ note.selected_text }}</blockquote><p class="scholion-note">{{ note.note }}</p>
+      <form method="post" action="/account/profile/pin"><input type="hidden" name="note" value="{{ note.id }}"><input type="hidden" name="on" value="{{ 'false' if note.id in pinned else 'true' }}"><button class="text-action" type="submit">{{ 'Unpin' if note.id in pinned else 'Pin to your page' }}</button></form></li>{% endfor %}</ol>
+    {% else %}<p class="ten-note">Publish a note from any book and you can pin it here.</p>{% endif %}
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

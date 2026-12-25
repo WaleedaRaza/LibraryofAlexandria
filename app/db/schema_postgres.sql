@@ -429,3 +429,121 @@ ALTER TABLE public.ten_work_stat ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ten_pair_stat ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shelf_item ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_badge ENABLE ROW LEVEL SECURITY;
+
+-- Scholia (public notes). Apply once in the Supabase SQL editor before turning on SCHOLIA_ENABLED.
+ALTER TABLE public.highlights ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'private';
+ALTER TABLE public.highlights DROP CONSTRAINT IF EXISTS highlights_visibility_check;
+ALTER TABLE public.highlights ADD CONSTRAINT highlights_visibility_check CHECK (visibility IN ('private', 'public'));
+ALTER TABLE public.highlights ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+ALTER TABLE public.highlights ADD COLUMN IF NOT EXISTS hidden_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_highlights_public ON public.highlights (book_id, page_number) WHERE visibility = 'public';
+CREATE INDEX IF NOT EXISTS idx_highlights_published ON public.highlights (published_at DESC) WHERE visibility = 'public';
+
+CREATE TABLE IF NOT EXISTS public.scholion_keep (
+    user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    highlight_id TEXT NOT NULL REFERENCES public.highlights(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (user_id, highlight_id)
+);
+CREATE INDEX IF NOT EXISTS idx_scholion_keep_highlight ON public.scholion_keep (highlight_id);
+
+CREATE TABLE IF NOT EXISTS public.scholion_report (
+    id TEXT PRIMARY KEY,
+    highlight_id TEXT NOT NULL REFERENCES public.highlights(id) ON DELETE CASCADE,
+    reporter_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'hidden', 'dismissed')),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (highlight_id, reporter_id)
+);
+
+ALTER TABLE public.scholion_keep ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.scholion_report ENABLE ROW LEVEL SECURITY;
+
+-- Seals (Name Ten petitions). Apply once in the Supabase SQL editor before turning on SEALS_ENABLED.
+CREATE TABLE IF NOT EXISTS public.ten_reading (
+    combo_hash TEXT PRIMARY KEY,
+    reading_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.ten_petition (
+    play_id TEXT PRIMARY KEY REFERENCES public.ten_play(id) ON DELETE CASCADE,
+    petitioner TEXT NOT NULL,
+    petition_day DATE NOT NULL,
+    outcome_json JSONB,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (petitioner, petition_day)
+);
+
+ALTER TABLE public.ten_reading ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ten_petition ENABLE ROW LEVEL SECURITY;
+
+-- Public profiles: a line about the reader, pinned published notes, recommendations.
+CREATE TABLE IF NOT EXISTS public.reader_profile (
+    user_id TEXT PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+    reading_for TEXT NOT NULL DEFAULT '',
+    hidden BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS public.profile_pin (
+    user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    highlight_id TEXT NOT NULL REFERENCES public.highlights(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (user_id, highlight_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.recommendation (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    after_title TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    book_id TEXT,
+    reason TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_recommendation_user ON public.recommendation (user_id, created_at DESC);
+ALTER TABLE public.reader_profile ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profile_pin ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recommendation ENABLE ROW LEVEL SECURITY;
+
+-- The librarian: a private reader card, the conversation, and one row per model use.
+CREATE TABLE IF NOT EXISTS public.reader_card (
+    user_id TEXT PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+    answers_json JSONB NOT NULL DEFAULT '[]',
+    question TEXT NOT NULL DEFAULT '',
+    card_json JSONB
+);
+
+CREATE TABLE IF NOT EXISTS public.librarian_message (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    extras_json JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_message ON public.librarian_message (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.librarian_use (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('interview', 'ask', 'review')),
+    own_key BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_use ON public.librarian_use (user_id, kind, created_at DESC);
+
+-- A reader's own model key. Only Cloud KMS ciphertext is stored, never the key.
+CREATE TABLE IF NOT EXISTS public.user_llm_credential (
+    user_id TEXT PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    last_four TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+ALTER TABLE public.reader_card ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.librarian_message ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.librarian_use ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_llm_credential ENABLE ROW LEVEL SECURITY;

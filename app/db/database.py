@@ -72,6 +72,19 @@ def init_db() -> None:
     connection.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL"
     )
+    highlight_columns = {row["name"] for row in connection.execute("PRAGMA table_info(highlights)")}
+    if "visibility" not in highlight_columns:
+        connection.execute(
+            "ALTER TABLE highlights ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' "
+            "CHECK (visibility IN ('private', 'public'))"
+        )
+    for column in ("published_at", "hidden_at"):
+        if column not in highlight_columns:
+            connection.execute(f"ALTER TABLE highlights ADD COLUMN {column} TIMESTAMP")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_highlights_public ON highlights(book_id, page_number) "
+        "WHERE visibility = 'public'"
+    )
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(saved_books)")}
     if "status" not in columns:
         connection.execute(

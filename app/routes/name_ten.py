@@ -22,11 +22,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from .. import templates
 from ..config import settings
 from ..services import name_ten
-from ..services.name_ten import badges as badge_rules, card, judge, lookup, store
+from ..services.name_ten import badges as badge_rules, card, judge, judgment, lookup, petition, seals, store
 from .auth import get_current_user_optional
 
 router = APIRouter()
-profiles = APIRouter()  # /u/{username}, mounted at the site root
 logger = logging.getLogger(__name__)
 
 ANON_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -125,6 +124,21 @@ async def _resolve_items(raw_items) -> list[dict]:
     return picks
 
 
+def _shield(play: dict) -> dict | None:
+    blazon = seals.check_blazon((play.get("verdict_json") or {}).get("shield"))
+    if not blazon:
+        return None
+    return {"image": seals.data_url(seals.shield(blazon, [item["work_key"] for item in play["items"]])),
+            "line": seals.blazon_text(blazon)}
+
+
+def seal_view(outcome: dict | None, keys: list[str]) -> dict | None:
+    if not outcome or not outcome.get("god"):
+        return None
+    name, title = judgment.GODS[outcome["god"]]
+    return {"god": name, "title": title, "image": seals.data_url(seals.seal(outcome["god"], keys, outcome.get("second")))}
+
+
 def _public_result(play: dict) -> dict:
     facts = play["findings_json"]
     return {
@@ -139,6 +153,8 @@ def _public_result(play: dict) -> dict:
         "missing_eleventh": facts.get("missing_eleventh"),
         "verdict": play.get("verdict_json"),
         "badges": play.get("badges_json") or [],
+        "shield": _shield(play),
+        "petition": {"asked": petition.asked_item(play)["title"]} if petition.available() else None,
         "items": [{key: item.get(key) for key in ("position", "title", "author", "status", "book_id")}
                   for item in play["items"]],
     }
@@ -194,7 +210,48 @@ async def _judge(play: dict) -> dict:
                                           JUDGE_TIMEOUT)
         except Exception as exc:
             logger.info("Name Ten judge fell back (%s)", type(exc).__name__)
-            return judge.template(play, play["badges_json"])
+            return judge.fallback(play, play["badges_json"])
+
+
+@router.post("/play/{play_id}/petition", response_class=JSONResponse)
+async def petition_gods(play_id: str, request: Request, user=Depends(get_current_user_optional)):
+    """Answer the hall's question and have the ten weighed. One petition a day; the answer itself is not kept."""
+    _require_enabled()
+    if not petition.available():
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Send your answer as JSON.")
+    anon_id = _anon(payload.get("anon_id"))
+    play = await asyncio.to_thread(store.get_play, play_id[:64])
+    if not play or not _owns(play, user, anon_id):
+        raise HTTPException(status_code=404, detail="Not found")
+    keys = [item["work_key"] for item in play["items"]]
+    outcome = await asyncio.to_thread(store.get_petition, play["id"])
+    if outcome is None:
+        answer = str(payload.get("answer") or "").strip()
+        if not petition.MIN_ANSWER <= len(answer) <= petition.MAX_ANSWER:
+            raise HTTPException(status_code=400, detail="Say a little more: a sentence or two, up to 600 characters.")
+        if not _allow(f"petition-ip:{_visitor(request)}", (10, 86400)):
+            raise HTTPException(status_code=429, detail="The gods have heard enough for today. Come back tomorrow.")
+        petitioner = user["id"] if user else f"anon:{anon_id}"
+        if not await asyncio.to_thread(store.open_petition, play["id"], petitioner, _today()):
+            raise HTTPException(status_code=409, detail="You have already petitioned the gods today. Come back tomorrow.")
+        try:
+            async with _judge_slots:
+                outcome = await asyncio.to_thread(petition.weigh, play, answer)
+            await asyncio.to_thread(store.close_petition, play["id"], outcome)
+        except Exception as exc:
+            logger.warning("Name Ten petition failed (%s)", exc)
+            await asyncio.to_thread(store.close_petition, play["id"], None)
+            raise HTTPException(status_code=503, detail="The hall is closed for a moment. Your petition was not used, so try again.")
+    nearest = outcome.get("nearest")
+    return {"chosen": bool(outcome["god"]), "line": outcome["line"], "seal": seal_view(outcome, keys),
+            "nearest": " ".join([judgment.GODS[nearest][0] + ",", judgment.GODS[nearest][1] + ",", "came closest."])
+            if nearest else None}
 
 
 @router.post("/claim", response_class=JSONResponse)
@@ -216,7 +273,7 @@ async def claim(request: Request, user=Depends(get_current_user_optional)):
 # --- sharing ---------------------------------------------------------------
 
 SLUG = re.compile(r"^[A-Za-z0-9_-]{8,16}$")
-_cards: dict[tuple[str, str], bytes] = {}
+_cards: dict[tuple, bytes] = {}
 
 
 def _base_url(request: Request) -> str:
@@ -256,6 +313,8 @@ def _public_play(slug: str) -> dict:
     play = store.play_by_slug(slug) if SLUG.match(slug) else None
     if not play:
         raise HTTPException(status_code=404, detail="Not found")
+    if settings.SEALS_ENABLED:
+        play["petition"] = store.get_petition(play["id"])
     return play
 
 
@@ -271,6 +330,8 @@ async def public_result(slug: str, request: Request, user=Depends(get_current_us
         "play": play,
         "verdict": verdict,
         "badges": play.get("badges_json") or [],
+        "shield": _shield(play),
+        "seal": seal_view(play.get("petition"), [item["work_key"] for item in play["items"]]),
         "score_line": card.score_line(play),
         "page_url": url,
         "card_url": f"{url}/card.png",
@@ -282,13 +343,14 @@ async def public_result(slug: str, request: Request, user=Depends(get_current_us
 async def public_card(slug: str, size: str = "wide"):
     _require_enabled()
     size = size if size in card.SIZES else "wide"
-    png = _cards.get((slug, size))
+    play = await asyncio.to_thread(_public_play, slug)
+    key = (slug, size, (play.get("petition") or {}).get("god"))  # a seal can arrive after the link was shared
+    png = _cards.get(key)
     if png is None:
-        play = await asyncio.to_thread(_public_play, slug)
         png = await asyncio.to_thread(card.render, play, size)
         if len(_cards) > 256:
             _cards.pop(next(iter(_cards)))
-        _cards[(slug, size)] = png
+        _cards[key] = png
     return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -347,24 +409,3 @@ async def find_missing(play_id: str, user=Depends(get_current_user_optional)):
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return {"job": f"/library/find/{job_id}"}
-
-
-@profiles.get("/u/{username}", response_class=HTMLResponse)
-async def profile(username: str, request: Request, user=Depends(get_current_user_optional)):
-    """A reader's public page: their ten and the badges they have earned. Exists only once they keep a ten."""
-    _require_enabled()
-    reader = await asyncio.to_thread(store.user_by_username, username[:24])
-    ten = await asyncio.to_thread(store.get_ten, reader["id"]) if reader else []
-    if not reader or not ten:
-        raise HTTPException(status_code=404, detail="Not found")
-    counts = await asyncio.to_thread(store.badge_counts, reader["id"])
-    earned = [{"key": key, "name": name, "line": line, "count": counts[key]}
-              for key, (name, line) in badge_rules.BADGES.items() if counts.get(key)]
-    return templates.TemplateResponse("ten/profile.html", {
-        "request": request,
-        "user": user,
-        "reader": reader,
-        "ten": await asyncio.to_thread(proof_states, reader["id"], ten),
-        "badges": earned,
-        "is_self": bool(user and user["id"] == reader["id"]),
-    })

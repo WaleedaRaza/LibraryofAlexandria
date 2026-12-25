@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Your librarian — LibXNDR{% endblock %}
+{% block content %}
+<section class="ten-shell librarian">
+  {% if not card %}
+  <header class="ten-head">
+    <p class="collection-eyebrow">Question {{ number }} of {{ topics|length }}</p>
+    <h1>{{ 'Your librarian' if number == 1 else 'Go on' }}</h1>
+    {% if number == 1 %}<p class="ten-lede">Six questions, then you have a librarian who knows what you read for. Your answers are private. You can change or erase them whenever you like.</p>{% endif %}
+  </header>
+  {% if error %}<p class="form-feedback error" role="alert">{{ error }}</p>{% endif %}
+  <form class="account-form" method="post" action="/librarian/interview" data-librarian-once>
+    <input type="hidden" name="number" value="{{ number }}">
+    <label class="librarian-question" for="librarian-answer">{{ question }}</label>
+    <textarea id="librarian-answer" name="answer" rows="5" required minlength="2" maxlength="1500" autofocus>{{ draft }}</textarea>
+    <button class="btn btn-primary" type="submit" data-busy="Thinking about that…">{{ 'Next' if number < topics|length else 'Write my card' }}</button>
+  </form>
+  {% else %}
+  <header class="ten-head"><h1>Your librarian</h1><p class="ten-lede">Ask what to read next, what a passage has to do with your life, or where you're wrong.</p></header>
+  {% if error %}<p class="form-feedback error" role="alert">{{ error }}</p>{% endif %}
+  <section class="memory-companion-workspace" data-librarian>
+    <div class="memory-thread" id="librarian-thread" aria-live="polite">
+      {% for message in messages %}{% include "librarian/message.html" %}{% else %}<p class="ten-note" data-librarian-empty>Nothing asked yet.</p>{% endfor %}
+    </div>
+    <form class="memory-ask" data-librarian-ask>
+      <label for="librarian-question">Ask your librarian</label>
+      <textarea id="librarian-question" rows="3" maxlength="2000" required placeholder="What should I read after The Plague?"></textarea>
+      <div><small data-librarian-left>{% if own_key %}Running on your own key{% else %}{{ turns_left }} questions left today{% endif %}</small>
+        <span class="librarian-buttons">{% if review_ready %}<button class="btn" type="button" data-librarian-review>Review my week</button>{% endif %}<button class="btn btn-primary" type="submit">Ask</button></span></div>
+    </form>
+    <p class="memory-companion-error" data-librarian-error role="alert"></p>
+  </section>
+  <details class="librarian-part" id="card">
+    <summary>Your reader card</summary>
+    <p class="ten-note">Every recommendation has to answer a line of this. Change a line and the advice changes.</p>
+    <form class="account-form" method="post" action="/librarian/card">
+      {% for key, label, question, purpose in topics %}<label>{{ label }}<textarea name="{{ key }}" rows="2" maxlength="500">{{ card[key] }}</textarea></label>{% endfor %}
+      <button class="btn btn-primary" type="submit">Save card</button>
+    </form>
+    <form method="post" action="/librarian/forget" class="librarian-forget"><p class="ten-note">Starting over erases your card and this whole conversation for good.</p><button class="text-action" type="submit">Erase and start over</button></form>
+  </details>
+  {% if key_available %}
+  <details class="librarian-part" id="key">
+    <summary>{% if own_key %}Your own key, ending {{ own_key }}{% else %}Use it more with your own key{% endif %}</summary>
+    {% if own_key %}
+    <p>Your questions run on your OpenRouter account, with no daily limit here. Removing the key deletes it from LibXNDR. To switch it off at the source as well, delete it in <a href="https://openrouter.ai/settings/keys" rel="noopener" target="_blank">your OpenRouter settings</a>.</p>
+    <form method="post" action="/librarian/key/remove"><button class="btn" type="submit">Remove key</button></form>
+    {% else %}
+    <p>There is no subscription. {{ daily_turns }} questions a day are free. If you want more than that, connect an OpenRouter account and pay them directly for what you use. LibXNDR takes nothing. Your key is stored encrypted, used only for your librarian, and you can remove it here.</p>
+    <p><a class="btn" href="/librarian/key/connect">Connect OpenRouter</a></p>
+    {% endif %}
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/librarian.js?v={{ asset_version }}"></script>{% endblock %}

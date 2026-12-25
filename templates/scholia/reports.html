@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Reported notes — LibXNDR{% endblock %}
+{% block content %}
+<section class="scholia">
+  <header class="ten-head"><h1>Reported notes</h1><p class="ten-lede">Hiding a note removes it for everyone but its writer. Dismissing leaves it up.</p></header>
+  {% if reports %}
+  <ol class="scholia-list">
+    {% for item in reports %}
+    <li class="scholion" data-id="{{ item.highlight_id }}">
+      <blockquote>{{ item.selected_text }}</blockquote>
+      <p class="scholion-note">{{ item.note or '' }}</p>
+      <p class="scholion-source">@{{ item.username or 'unnamed' }} · page {{ item.page_number }} of {{ item.book_id }}{% if item.reason %} · reported: {{ item.reason }}{% endif %}</p>
+      <p class="scholion-actions"><button type="button" data-resolve="hide">Hide this note</button><button type="button" data-resolve="dismiss">Dismiss</button></p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="scholia-empty">Nothing is waiting for review.</p>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/scholia.js?v={{ asset_version }}" defer></script>{% endblock %}

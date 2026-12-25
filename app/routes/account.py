@@ -54,6 +54,10 @@ async def update_account(request: Request, display_name: str = Form(""), usernam
 
 @router.get("/avatar")
 def avatar(user=Depends(get_current_user_required)):
+    return avatar_response(user)
+
+
+def avatar_response(user: dict):
     key = user.get("avatar_key")
     if not key or not key.startswith(f"avatars/{user['id']}/") or ".." in key:
         raise HTTPException(status_code=404, detail="No profile photo")

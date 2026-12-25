@@ -60,17 +60,17 @@ class MemoryCompanionService:
         question = question.strip()
         if not 2 <= len(question) <= 2000:
             raise ValueError("Ask a question between 2 and 2,000 characters.")
-        sources = self._select_sources(user, question)
+        sources = self.select_sources(user, question)
         history = self.get_messages(user["id"], limit=10)
         board = self._board(user["id"])
         self._add_message(user["id"], "user", question, [])
         answer, used_sources = self._answer(question, sources, history, board)
         return self._add_message(user["id"], "assistant", answer, used_sources)
 
-    def _select_sources(self, user: dict, question: str, limit: int = 8) -> list[dict]:
+    def select_sources(self, user: dict, question: str, limit: int = 8, highlights: list[dict] | None = None) -> list[dict]:
         query_terms = _terms(question)
         ranked: list[tuple[int, int, dict]] = []
-        for position, highlight in enumerate(UserService().get_highlights(user["id"])):
+        for position, highlight in enumerate(UserService().get_highlights(user["id"]) if highlights is None else highlights):
             book = readable_book(highlight["book_id"], user)
             if not book:
                 continue

@@ -66,6 +66,25 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Scholia: notes a reader chose to publish, kept by others, reported when needed.
+-- highlights.visibility / published_at / hidden_at are added in init_db for older files.
+CREATE TABLE IF NOT EXISTS scholion_keep (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    highlight_id TEXT NOT NULL REFERENCES highlights(id) ON DELETE CASCADE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, highlight_id)
+);
+
+CREATE TABLE IF NOT EXISTS scholion_report (
+    id TEXT PRIMARY KEY,
+    highlight_id TEXT NOT NULL REFERENCES highlights(id) ON DELETE CASCADE,
+    reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'hidden', 'dismissed')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (highlight_id, reporter_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_saved_books_user ON saved_books(user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON reading_progress(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_highlights_user ON highlights(user_id, created_at);
@@ -203,6 +222,83 @@ CREATE TABLE IF NOT EXISTS ten_play_item (
     PRIMARY KEY (play_id, position)
 );
 CREATE INDEX IF NOT EXISTS idx_ten_item_work ON ten_play_item (work_key, play_id);
+
+-- Public profiles: a line about the reader, pinned published notes, recommendations.
+CREATE TABLE IF NOT EXISTS reader_profile (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reading_for TEXT NOT NULL DEFAULT '',
+    hidden BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS profile_pin (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    highlight_id TEXT NOT NULL REFERENCES highlights(id) ON DELETE CASCADE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, highlight_id)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    after_title TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    book_id TEXT,
+    reason TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- The librarian: a private reader card, the conversation, and one row per model use.
+CREATE TABLE IF NOT EXISTS reader_card (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    answers_json TEXT NOT NULL DEFAULT '[]',
+    question TEXT NOT NULL DEFAULT '',
+    card_json TEXT
+);
+
+CREATE TABLE IF NOT EXISTS librarian_message (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    extras_json TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_message ON librarian_message (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS librarian_use (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('interview', 'ask', 'review')),
+    own_key BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_librarian_use ON librarian_use (user_id, kind, created_at DESC);
+
+-- A reader's own model key. Only Cloud KMS ciphertext is stored, never the key.
+CREATE TABLE IF NOT EXISTS user_llm_credential (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    last_four TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Petitions: one a day, one outcome per list played. Readings are facts about books, kept per list of ten.
+CREATE TABLE IF NOT EXISTS ten_reading (
+    combo_hash TEXT PRIMARY KEY,
+    reading_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS ten_petition (
+    play_id TEXT PRIMARY KEY REFERENCES ten_play(id) ON DELETE CASCADE,
+    petitioner TEXT NOT NULL,
+    petition_day TEXT NOT NULL,
+    outcome_json TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (petitioner, petition_day)
+);
 
 CREATE TABLE IF NOT EXISTS ten_work_stat (
     work_key TEXT PRIMARY KEY,
