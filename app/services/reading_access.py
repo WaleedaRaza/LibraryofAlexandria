@@ -65,6 +65,15 @@ PUBLIC_DOMAIN_AUTHORS: dict[str, int] = {
     "zhuangzi": -286,
 }
 
+# Editions known to be modern translations or editions, so still under copyright
+# even though the author passes. Matched against the casefolded title.
+MODERN_EDITION_TITLES = (
+    "bloom",                      # Allan Bloom's Republic (1968)
+    "zhuangzi the complete writings",  # Brook Ziporyn (2020)
+    "science of logic",           # di Giovanni translation (2010)
+    "enhanced edition",
+)
+
 _MODES = {"off", "public_domain", "all"}
 PUBLIC_DOMAIN_DEATH_BEFORE = 1931
 
@@ -82,6 +91,9 @@ def open_reading_mode() -> str:
 
 def public_domain_text(book: dict) -> bool:
     """True when the book's original text is out of copyright (author died before 1931)."""
+    title = (book.get("title") or "").casefold()
+    if any(marker in title for marker in MODERN_EDITION_TITLES):
+        return False
     died = PUBLIC_DOMAIN_AUTHORS.get(_author_key(book.get("author") or ""))
     return died is not None and died < PUBLIC_DOMAIN_DEATH_BEFORE
 
