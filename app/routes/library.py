@@ -148,6 +148,10 @@ def _href(base: dict, **overrides) -> str:
     return "/library" + (f"?{query}" if query else "")
 
 
+# "Choose by cover" prefers books with real cover art once at least this many have it.
+MIN_COVERED_POOL = 30
+
+
 def _discovery_pool(books: list[dict]) -> list[dict]:
     """Keep the prominent three-book window clear of obvious file-name metadata.
 
@@ -172,10 +176,10 @@ def _discovery_pool(books: list[dict]) -> list[dict]:
             continue
         seen.add(key)
         clean.append(book)
-    # "Choose by cover" and the guest preview are about the cover art, so show
-    # books that have real covers whenever there are enough of them.
+    # "Choose by cover" is about the cover art, so show books that have real
+    # covers whenever there are enough of them.
     with_covers = [book for book in clean if has_cover_image(book["id"])]
-    if len(with_covers) > GUEST_PREVIEW_BOOKS:
+    if len(with_covers) > MIN_COVERED_POOL:
         return with_covers
     return clean or books
 
