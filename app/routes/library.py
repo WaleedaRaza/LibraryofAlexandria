@@ -1,11 +1,14 @@
 """Catalog, covers, personal shelf, and reading memory."""
 
+import json
 import random
 import re
 import logging
 import asyncio
 import time
 from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -29,26 +32,30 @@ _memory_chat_times: dict[str, list[float]] = defaultdict(list)
 _memory_chat_slots = asyncio.Semaphore(3)
 
 
-# Signed cover URLs keyed by book id: (url or None, monotonic expiry). A
-# catalog page asks for ~50 covers at once; signing each one against storage
-# on every visit made a single page load fill the whole service.
-_cover_urls: dict[str, tuple[str | None, float]] = {}
-_COVER_URL_REUSE_SECONDS = 600
+COVER_DIR_NAME = ("library", "covers")
 
 
-def _cached_cover_url(book: dict) -> str | None:
-    now = time.monotonic()
-    hit = _cover_urls.get(book["id"])
-    if hit and hit[1] > now:
-        return hit[0]
+@lru_cache(maxsize=1)
+def _cover_sources() -> dict[str, str]:
+    """Where admin/build_covers.py found each cover: pdf, openlibrary:<id> or none."""
+    path = Path(__file__).resolve().parents[2].joinpath(*COVER_DIR_NAME) / "sources.json"
     try:
-        url = AssetService().signed_cover_url(book)
-    except Exception as exc:
-        logger.info("Falling back to generated cover for %s (%s)", book["id"], type(exc).__name__)
-        url = None
-    reuse = min(_COVER_URL_REUSE_SECONDS, max(60, settings.PDF_SIGNED_URL_TTL - 120))
-    _cover_urls[book["id"]] = (url, now + reuse)
-    return url
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _open_library_cover_id(book_id: str) -> str | None:
+    source = _cover_sources().get(book_id, "")
+    return source.split(":", 1)[1] if source.startswith("openlibrary:") else None
+
+
+def has_cover_image(book_id: str) -> bool:
+    """True when the book has real cover art (built by admin/build_covers.py)."""
+    return (
+        (settings.BASE_DIR.joinpath(*COVER_DIR_NAME) / f"{book_id}.jpg").is_file()
+        or _open_library_cover_id(book_id) is not None
+    )
 
 
 @router.get("/book/{book_id}/cover")
@@ -71,15 +78,15 @@ def book_cover(book_id: str, request: Request):
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
-    cover_dir = settings.BASE_DIR / "library" / "covers"
-    cover_path = cover_dir / f"{book_id}.jpg"
+    cover_path = settings.BASE_DIR.joinpath(*COVER_DIR_NAME) / f"{book_id}.jpg"
     if not cover_path.exists():
+        # Development fallback: render page one of a PDF that is on this disk.
         pdf_path = AssetService().local_pdf(book)
         if pdf_path:
             try:
                 import fitz
 
-                cover_dir.mkdir(parents=True, exist_ok=True)
+                cover_path.parent.mkdir(parents=True, exist_ok=True)
                 document = fitz.open(str(pdf_path))
                 page = document[0]
                 pixmap = page.get_pixmap(matrix=fitz.Matrix(1.15, 1.15), alpha=False)
@@ -87,23 +94,26 @@ def book_cover(book_id: str, request: Request):
                 document.close()
             except Exception as exc:
                 raise HTTPException(status_code=503, detail="Cover is not ready") from exc
+        elif cover_id := _open_library_cover_id(book_id):
+            # Matched an Open Library cover whose image the build machine could
+            # not download: let the browser fetch it from Open Library directly.
+            return RedirectResponse(
+                f"https://covers.openlibrary.org/b/id/{cover_id}-L.jpg", status_code=302,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
         else:
-            # Covers are an enhancement, never a prerequisite for opening the
-            # catalog. Older catalog rows can point at cover objects that were
-            # never generated (or have since been removed). Storage clients
-            # raise for those misses, so degrade to the deterministic SVG cover
-            # instead of turning an ordinary image request into a 500.
-            signed_url = _cached_cover_url(book)
-            if signed_url:
-                return RedirectResponse(
-                    signed_url, status_code=307,
-                    headers={"Cache-Control": "private, max-age=300"},
-                )
+            # No cover art for this book (admin/build_covers.py found neither a
+            # cover page in the PDF nor a matching Open Library cover): draw one.
+            # Kept short so a cover built later shows up within the hour.
             return Response(
                 render_link_cover(book), media_type="image/svg+xml",
-                headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
+                headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
             )
-    return FileResponse(cover_path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    # Cover files only change with a deploy, so let browsers and the hosting CDN keep them.
+    return FileResponse(
+        cover_path, media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400, s-maxage=604800"},
+    )
 
 
 def reading_snapshot(user) -> dict[str, str]:
@@ -165,6 +175,11 @@ def _discovery_pool(books: list[dict]) -> list[dict]:
             continue
         seen.add(key)
         clean.append(book)
+    # "Choose by cover" and the guest preview are about the cover art, so show
+    # books that have real covers whenever there are enough of them.
+    with_covers = [book for book in clean if has_cover_image(book["id"])]
+    if len(with_covers) > GUEST_PREVIEW_BOOKS:
+        return with_covers
     return clean or books
 
 

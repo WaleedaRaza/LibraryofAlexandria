@@ -34,7 +34,6 @@ Thumbs.db
 *.sqlite3
 data/
 library/uploads/
-library/covers/
 
 # Logs
 *.log
