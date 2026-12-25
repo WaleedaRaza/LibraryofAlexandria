@@ -33,7 +33,7 @@
       {% if total_books is defined and user %}<span class="logo-count">{{ total_books }}</span>{% endif %}
     </a>
     <div class="topbar-spacer"></div>
-    {% if show_shelf and user %}
+    {% if show_shelf %}
     <form class="topbar-search" action="/library" method="get" role="search">
       {% if browse == 'authors' %}<input type="hidden" name="browse" value="authors">{% endif %}
       {% if preview_links %}<input type="hidden" name="preview_links" value="1">{% endif %}

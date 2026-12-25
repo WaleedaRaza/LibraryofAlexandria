@@ -1,4 +1,4 @@
-/* Flow mode: any page of any PDF, one word (or a few) at a time, optionally read aloud.
+/* Speed reading (brain rot mode), formerly Flow mode: any page of any PDF, one word (or a few) at a time, optionally read aloud.
 
    Text comes from the PDF's own text layer through PDF.js, page by page, ahead of the
    reader. Words are shown RSVP style with the recognition point fixed under the reticle,
@@ -13,6 +13,7 @@
   if (!shell) return;
   const $ = (id) => document.getElementById(id);
   const bookId = shell.dataset.bookId;
+  const authenticated = shell.dataset.authenticated !== 'false';
   const pdfUrl = shell.dataset.pdfUrl || `/read/${encodeURIComponent(bookId)}/pdf`;
   const statusEl = $('flow-status');
   const wordEl = $('flow-word');
@@ -199,6 +200,7 @@
     pageInput.value = page;
     $('flow-back').href = `/read/${encodeURIComponent(bookId)}?page=${page}`;
     clearTimeout(progressTimer);
+    if (!authenticated) return; // guests read freely; their place is not kept
     progressTimer = setTimeout(() => {
       fetch(`/read/${encodeURIComponent(bookId)}/progress`, {
         method: 'POST',
@@ -383,6 +385,10 @@
     if (!word) return;
     const sentence = state.sentences[word.s];
     const text = state.words.slice(sentence.start, sentence.end).map((w) => w.t).join(' ');
+    if (!authenticated) {
+      toast('Make a free account to keep sentences.');
+      return;
+    }
     try {
       const response = await fetch(`/read/${encodeURIComponent(bookId)}/highlights`, {
         method: 'POST',

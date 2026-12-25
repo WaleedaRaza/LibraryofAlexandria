@@ -1,53 +1,112 @@
 {% from "partials/glyph.html" import glyph %}
-{# One book, previewed. Rendered inside the dialog over the shelf and as the body of /library/book/<id>. #}
-<article class="preview" aria-labelledby="preview-title" data-halo-host>
+{# One book, previewed. Rendered inside the dialog over the shelf and as the body of /library/book/<id>.
+   Order of attention: the book, where you are in it, how to start, what you can do with it. #}
+{% set started = progress and progress.page_number and progress.page_number > 1 %}
+{% set percent = (progress.percent or 0) if progress else 0 %}
+{% set read_href = source_url if is_link else ('/read/' ~ book.id) %}
+{% set join_href = '/auth/register?next=' ~ (('/library/book/' ~ book.id) if is_link else ('/read/' ~ book.id)) %}
+<article class="preview" aria-labelledby="preview-title" data-halo-host data-book-card="{{ book.id }}">
   <button class="preview-close" type="button" data-preview-close aria-label="Close preview">×</button>
-  <a class="preview-cover" href="{{ ('/auth/login?next=/library/book/' ~ book.id) if not user else (source_url if is_link else ('/read/' ~ book.id)) }}" {% if is_link and user %}target="_blank" rel="noopener noreferrer"{% endif %}><img src="/library/book/{{ book.id }}/cover{{ '?v=2' if is_link else '' }}" alt="Cover of {{ book.title }}" data-halo></a>
-  <div class="preview-body">
-    <p class="eyebrow">{% if is_link %}{{ glyph('eye', 14) }} Web link{% else %}{{ glyph('scroll', 14) }} PDF in the collection{% endif %}{% if book.visibility == 'private' %} · Private to you and reviewers{% endif %}{% if is_draft %} · Rights review pending{% endif %}</p>
-    <h1 class="preview-title" id="preview-title">{{ book.title }}</h1>
-    {% if book.author %}<p class="preview-author">{{ book.author }}</p>{% endif %}
-    <p class="preview-facts">
-      {% if book.page_count %}<span>{{ book.page_count }} pages</span><i>·</i>{% endif %}
-      {% if is_link %}<span>Opens at {{ book.source_domain or 'its original source' }}</span>{% else %}<span>{{ 'Resume at page ' ~ progress.page_number if progress and progress.page_number and progress.page_number > 1 else 'Read in the browser' }}</span>{% endif %}
-      {% if book.domain %}<i>·</i><span>{{ book.domain }}</span>{% endif %}
-    </p>
-    <div class="preview-actions">
-      {% if not user %}
-        <a class="btn btn-primary" href="/auth/login?next={{ ('/library/book/' ~ book.id) if is_link else ('/read/' ~ book.id) }}">{{ glyph('scroll', 16) }} Sign in to {{ 'open' if is_link else 'read' }}</a>
-      {% elif is_link %}
-        {% if source_url %}<a class="btn btn-primary" href="{{ source_url }}" target="_blank" rel="noopener noreferrer">{{ glyph('eye', 16) }} Open source ↗</a>{% endif %}
-      {% else %}
-        <a class="btn btn-primary" href="/read/{{ book.id }}">{{ glyph('scroll', 16) }} {{ 'Resume reading' if progress and progress.page_number and progress.page_number > 1 else 'Read now' }}</a>
-        <a class="btn" href="/read/{{ book.id }}/flow" title="One word at a time, read aloud if you like">{{ glyph('eye', 16) }} Flow mode</a>
-      {% endif %}
-      {% if user and not is_draft %}
-        <form action="{{ '/library/unsave/' if is_saved else '/library/save/' }}{{ book.id }}" method="post"><button class="btn {{ 'btn-gold' if is_saved }}" type="submit">{{ glyph('ankh', 16) }} {{ 'Saved · remove' if is_saved else 'Save' }}</button></form>
-      {% endif %}
-    </div>
+
+  <div class="preview-side">
+    <a class="preview-cover" href="{{ read_href if can_read else join_href }}" {% if is_link and can_read %}target="_blank" rel="noopener noreferrer"{% endif %}><img src="/library/book/{{ book.id }}/cover{{ '?v=2' if is_link else '' }}" alt="Cover of {{ book.title }}" data-halo></a>
     {% if user and not is_link and not is_draft %}
-    <div class="preview-status">
-      <span class="eyebrow">Reading status</span>
-      <div class="status-choices">
-        {% for key, label in [('want_to_read', 'Want to read'), ('reading', 'Reading'), ('read', 'Read')] %}
-        <form action="/library/book/{{ book.id }}/status" method="post"><input type="hidden" name="status" value="{{ key }}"><button class="status-choice {{ 'on' if reading_status == key }}" type="submit" {% if reading_status == key %}aria-pressed="true"{% endif %}>{{ label }}</button></form>
-        {% endfor %}
-      </div>
+    <div class="shelf-meter" data-shelf-meter>
+      <div class="shelf-meter-bar" role="progressbar" aria-label="How far you are" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent|round|int }}"><i style="width: {{ percent if percent > 0 else 0 }}%"></i></div>
+      <p>{% if started %}Page {{ progress.page_number }}{% if progress.page_count %} of {{ progress.page_count }}{% endif %} · {{ percent|round|int }}%{% else %}Not started{% endif %}</p>
     </div>
     {% endif %}
+  </div>
+
+  <div class="preview-body">
+    <header class="preview-head">
+      {% if book.author %}<p class="preview-author">{{ book.author }}</p>{% endif %}
+      <h1 class="preview-title" id="preview-title">{{ book.title }}</h1>
+      <p class="preview-facts">
+        <span>{% if is_link %}{{ glyph('eye', 14) }} Web link{% else %}{{ glyph('scroll', 14) }} PDF{% endif %}</span>
+        {% if book.page_count %}<i>·</i><span>{{ book.page_count }} pages</span>{% endif %}
+        {% if book.domain %}<i>·</i><span>{{ book.domain }}</span>{% endif %}
+        {% if other_editions %}<i>·</i><span>{{ other_editions|length + 1 }} editions</span>{% endif %}
+        {% if open_to_guests and not user %}<i>·</i><span class="fact-open">Free to read, no account</span>{% endif %}
+        {% if book.visibility == 'private' %}<i>·</i><span>Private to you and reviewers</span>{% endif %}
+        {% if is_draft %}<i>·</i><span>Rights review pending</span>{% endif %}
+      </p>
+    </header>
+
+    {# The one thing to do next. #}
+    <div class="preview-actions">
+      {% if is_link %}
+        {% if can_read and source_url %}<a class="btn btn-primary btn-read" href="{{ source_url }}" target="_blank" rel="noopener noreferrer">{{ glyph('eye', 16) }} Open at the source ↗</a>
+        {% elif not user %}<a class="btn btn-primary btn-read" href="/auth/login?next=/library/book/{{ book.id }}">{{ glyph('eye', 16) }} Sign in to open</a>{% endif %}
+      {% elif can_read %}
+        <a class="btn btn-primary btn-read" href="/read/{{ book.id }}{{ '?page=' ~ progress.page_number if started else '' }}">{{ glyph('scroll', 16) }} {{ 'Continue on page ' ~ progress.page_number if started else 'Read now' }}</a>
+      {% else %}
+        <a class="btn btn-primary btn-read" href="{{ join_href }}">{{ glyph('scroll', 16) }} Read it free</a>
+        <span class="preview-actions-note">A free account opens every book. <a href="/auth/login?next=/read/{{ book.id }}">I have one</a></span>
+      {% endif %}
+      {% if not is_draft %}
+        {% if user %}
+        <form class="save-form" action="{{ '/library/unsave/' if is_saved else '/library/save/' }}{{ book.id }}" method="post" data-save-toggle data-saved="{{ 'true' if is_saved else 'false' }}" data-book="{{ book.id }}">
+          <button class="btn btn-save {{ 'is-saved' if is_saved }}" type="submit" aria-pressed="{{ 'true' if is_saved else 'false' }}">{{ glyph('ankh', 16) }} <span data-save-label>{{ 'In my library' if is_saved else 'Save to my library' }}</span></button>
+        </form>
+        {% else %}
+        <a class="btn btn-save" href="/auth/register?next=/library/book/{{ book.id }}">{{ glyph('ankh', 16) }} Save to my library</a>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {# Where you are with this book. #}
+    {% if user and not is_link and not is_draft %}
+    <div class="status-track" role="group" aria-label="Reading status" data-status-track>
+      {% for key, label, hint in [('want_to_read', 'Want to read', 'On your list'), ('reading', 'Reading', 'In progress'), ('read', 'Finished', 'Done')] %}
+      <form action="/library/book/{{ book.id }}/status" method="post" data-status-form>
+        <input type="hidden" name="status" value="{{ key }}">
+        <button class="status-step {{ 'on' if reading_status == key }}" type="submit" aria-pressed="{{ 'true' if reading_status == key else 'false' }}" data-status="{{ key }}"><b aria-hidden="true">{{ loop.index }}</b><span>{{ label }}<small>{{ hint }}</small></span></button>
+      </form>
+      {% endfor %}
+    </div>
+    {% elif not user and not is_link %}
+    <p class="preview-join">Make a free account and the app keeps your page, your highlights and your shelf on every device.</p>
+    {% endif %}
+
+    {# What this book can do here. #}
     {% if not is_link and not is_draft %}
+    <ul class="preview-powers" aria-label="Ways to read">
+      <li>
+        <a href="{{ ('/read/' ~ book.id ~ '/flow' ~ ('?page=' ~ progress.page_number if started else '')) if can_read else join_href }}">
+          <span class="power-icon" aria-hidden="true">{{ glyph('eye', 20) }}</span>
+          <strong>Speed reading <em>(brain rot mode)</em></strong>
+          <small>One word at a time, up to 1,000 a minute. It can read to you, too.</small>
+        </a>
+      </li>
+      <li>
+        <a href="{{ ('/read/' ~ book.id) if can_read else join_href }}">
+          <span class="power-icon" aria-hidden="true">{{ glyph('feather', 20) }}</span>
+          <strong>Highlight and ask</strong>
+          <small>Select any line to keep it, write a note, and ask what it means.</small>
+        </a>
+      </li>
+      <li>
+        <a href="#ask-{{ book.id }}" data-focus-ask>
+          <span class="power-icon" aria-hidden="true">{{ glyph('scroll', 20) }}</span>
+          <strong>Ask the whole book</strong>
+          <small>Ask a question and get back the passage and the page it is on.</small>
+        </a>
+      </li>
+    </ul>
+
     <form class="ask-book ask-book--preview" data-ask-book="{{ book.id }}">
-      <p class="eyebrow">{{ glyph('feather', 14) }} Ask this book</p>
+      <label class="eyebrow" for="ask-{{ book.id }}">Ask {{ book.title }}</label>
       {% if suggested_questions %}<div class="ask-suggestions">{% for q in suggested_questions %}<button type="button" class="ask-chip" data-ask-question="{{ q }}">{{ q }}</button>{% endfor %}</div>{% endif %}
-      <label class="sr-only" for="ask-{{ book.id }}">Ask {{ book.title }} a question</label>
-      <div class="ask-row"><input id="ask-{{ book.id }}" name="question" type="text" maxlength="300" placeholder="Ask it anything. You get the passage and the page." autocomplete="off" required><button class="btn" type="submit">Ask</button></div>
+      <div class="ask-row"><input id="ask-{{ book.id }}" name="question" type="text" maxlength="300" placeholder="What does it say about…" autocomplete="off" required><button class="btn" type="submit">Ask</button></div>
       <div class="ask-result" data-ask-result aria-live="polite"></div>
     </form>
     {% endif %}
+
     {% if highlights %}<a class="preview-memory" href="/library/my/memory?book={{ book.id }}">{{ glyph('feather', 16) }} Your highlights ({{ highlights|length }}) →</a>{% endif %}
-    {% if is_link %}<p class="preview-note">This edition stays at its original public address. LibXNDR does not copy the file, so the in-app highlighter and reading companion are not available for it yet.</p>{% endif %}
+    {% if is_link %}<p class="preview-note">This edition stays at its original public address. LibXNDR does not copy the file, so highlighting and asking are not available for it yet.</p>{% endif %}
     {% if other_editions %}
-    <p class="preview-editions"><span>Also available · {{ other_editions|length }} other {{ 'edition' if other_editions|length == 1 else 'editions' }}:</span>{% for edition in other_editions %}<a href="/library/book/{{ edition.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview>{{ 'Web link' if edition.availability == 'external_link' else 'PDF' }} {{ loop.index }}{% if edition.page_count %} · {{ edition.page_count }} pp{% elif edition.source_domain %} · {{ edition.source_domain }}{% endif %}</a>{% endfor %}</p>
+    <p class="preview-editions"><span>Other editions:</span>{% for edition in other_editions %}<a href="/library/book/{{ edition.id }}{{ '?preview_links=1' if preview_links else '' }}" data-preview>{{ 'Web link' if edition.availability == 'external_link' else 'PDF' }} {{ loop.index }}{% if edition.page_count %} · {{ edition.page_count }} pp{% elif edition.source_domain %} · {{ edition.source_domain }}{% endif %}</a>{% endfor %}</p>
     {% endif %}
     {% if user %}<details class="preview-details">
       <summary>{{ glyph('djed', 14) }} Source details</summary>

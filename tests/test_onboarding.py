@@ -157,5 +157,5 @@ def test_reader_opens_at_a_linked_page_and_carries_the_words(client: TestClient)
 
 def test_book_preview_offers_its_questions(client: TestClient):
     page = client.get("/library/book/the-prince-machiavelli-v-2-6c31ddd3")
-    assert "Ask this book" in page.text
+    assert "Ask the whole book" in page.text
     assert "Is it better to be feared or loved?" in page.text
