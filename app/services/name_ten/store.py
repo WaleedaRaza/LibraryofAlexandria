@@ -333,6 +333,19 @@ def get_ten(user_id: str) -> list[dict]:
     return get_supabase().table("shelf_item").select("*").eq("user_id", user_id).order("position").execute().data or []
 
 
+def blazon_of(user_id: str, combo_hash: str) -> dict | None:
+    """The blazon judged for this exact ten, from the reader's latest play of it."""
+    if is_sqlite_mode():
+        row = get_db().execute("SELECT verdict_json FROM ten_play WHERE user_id = ? AND combo_hash = ? "
+                               "AND verdict_json IS NOT NULL ORDER BY created_at DESC LIMIT 1", (user_id, combo_hash)).fetchone()
+        verdict = json.loads(row[0]) if row else {}
+    else:
+        rows = get_supabase().table("ten_play").select("verdict_json").eq("user_id", user_id).eq(
+            "combo_hash", combo_hash).not_.is_("verdict_json", "null").order("created_at", desc=True).limit(1).execute().data
+        verdict = rows[0]["verdict_json"] if rows else {}
+    return (verdict or {}).get("shield")
+
+
 def badge_counts(user_id: str) -> dict[str, int]:
     if is_sqlite_mode():
         rows = get_db().execute("SELECT badge_key, count(*) AS n FROM user_badge WHERE user_id = ? GROUP BY badge_key",

@@ -134,7 +134,7 @@ async def startup_event():
 # Routes
 # ---------------------------------------------------------------------------
 
-from .routes import pages, reader, library, auth, desk, contributions, account, review, finder, device_api, name_ten, onboarding, scholia
+from .routes import pages, reader, library, auth, desk, contributions, account, review, finder, device_api, name_ten, onboarding, profiles, scholia
 
 app.include_router(pages.router)
 app.include_router(onboarding.router, tags=["first run"])
@@ -147,7 +147,7 @@ app.include_router(account.router, prefix="/account", tags=["account"])
 app.include_router(review.router, prefix="/review", tags=["review"])
 app.include_router(device_api.router, prefix="/api/v1", tags=["device api"])
 app.include_router(name_ten.router, prefix="/ten", tags=["name ten"])
-app.include_router(name_ten.profiles, tags=["name ten"])
+app.include_router(profiles.router, tags=["profiles"])
 app.include_router(scholia.router, prefix="/scholia", tags=["scholia"])
 app.include_router(desk.router, tags=["local desk"])
 

@@ -320,7 +320,11 @@ def shield(blazon: dict, keys: list[str]) -> Image.Image:
     return image
 
 
-def data_url(image: Image.Image) -> str:
+def png(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, "PNG")
-    return "data:image/png;base64," + b64encode(buffer.getvalue()).decode()
+    return buffer.getvalue()
+
+
+def data_url(image: Image.Image) -> str:
+    return "data:image/png;base64," + b64encode(png(image)).decode()

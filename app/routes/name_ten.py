@@ -26,7 +26,6 @@ from ..services.name_ten import badges as badge_rules, card, judge, judgment, lo
 from .auth import get_current_user_optional
 
 router = APIRouter()
-profiles = APIRouter()  # /u/{username}, mounted at the site root
 logger = logging.getLogger(__name__)
 
 ANON_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -133,7 +132,7 @@ def _shield(play: dict) -> dict | None:
             "line": seals.blazon_text(blazon)}
 
 
-def _seal(outcome: dict | None, keys: list[str]) -> dict | None:
+def seal_view(outcome: dict | None, keys: list[str]) -> dict | None:
     if not outcome or not outcome.get("god"):
         return None
     name, title = judgment.GODS[outcome["god"]]
@@ -250,7 +249,7 @@ async def petition_gods(play_id: str, request: Request, user=Depends(get_current
             await asyncio.to_thread(store.close_petition, play["id"], None)
             raise HTTPException(status_code=503, detail="The hall is closed for a moment. Your petition was not used, so try again.")
     nearest = outcome.get("nearest")
-    return {"chosen": bool(outcome["god"]), "line": outcome["line"], "seal": _seal(outcome, keys),
+    return {"chosen": bool(outcome["god"]), "line": outcome["line"], "seal": seal_view(outcome, keys),
             "nearest": " ".join([judgment.GODS[nearest][0] + ",", judgment.GODS[nearest][1] + ",", "came closest."])
             if nearest else None}
 
@@ -332,7 +331,7 @@ async def public_result(slug: str, request: Request, user=Depends(get_current_us
         "verdict": verdict,
         "badges": play.get("badges_json") or [],
         "shield": _shield(play),
-        "seal": _seal(play.get("petition"), [item["work_key"] for item in play["items"]]),
+        "seal": seal_view(play.get("petition"), [item["work_key"] for item in play["items"]]),
         "score_line": card.score_line(play),
         "page_url": url,
         "card_url": f"{url}/card.png",
@@ -410,26 +409,3 @@ async def find_missing(play_id: str, user=Depends(get_current_user_optional)):
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return {"job": f"/library/find/{job_id}"}
-
-
-@profiles.get("/u/{username}", response_class=HTMLResponse)
-async def profile(username: str, request: Request, user=Depends(get_current_user_optional)):
-    """A reader's public page: their ten and the badges they have earned. Exists only once they keep a ten."""
-    _require_enabled()
-    reader = await asyncio.to_thread(store.user_by_username, username[:24])
-    ten = await asyncio.to_thread(store.get_ten, reader["id"]) if reader else []
-    if not reader or not ten:
-        raise HTTPException(status_code=404, detail="Not found")
-    counts = await asyncio.to_thread(store.badge_counts, reader["id"])
-    earned = [{"key": key, "name": name, "line": line, "count": counts[key]}
-              for key, (name, line) in badge_rules.BADGES.items() if counts.get(key)]
-    return templates.TemplateResponse("ten/profile.html", {
-        "request": request,
-        "user": user,
-        "reader": reader,
-        "ten": await asyncio.to_thread(proof_states, reader["id"], ten),
-        "badges": earned,
-        "seals": [_seal(row["outcome_json"], row["keys"]) for row in await asyncio.to_thread(store.seals_of, reader["id"])]
-        if settings.SEALS_ENABLED else [],
-        "is_self": bool(user and user["id"] == reader["id"]),
-    })

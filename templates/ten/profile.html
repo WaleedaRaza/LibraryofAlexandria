@@ -1,35 +1,70 @@
 {% extends "base.html" %}
 {% from "partials/glyph.html" import glyph %}
-{% block title %}{{ reader.display_name }}'s ten — LibXNDR{% endblock %}
+{% block title %}{{ reader.display_name }} — LibXNDR{% endblock %}
 {% block head %}
-  <meta property="og:title" content="{{ reader.display_name }}'s ten books">
-  <meta property="og:description" content="{{ ten|map(attribute='title')|join(' · ')|truncate(190) }}">
+  <meta property="og:title" content="{{ reader.display_name }} on LibXNDR">
+  <meta property="og:description" content="{{ (about.reading_for or ten|map(attribute='title')|join(' · '))|truncate(190) }}">
+{% if seals or shield %}<meta property="og:image" content="{{ page_url }}/emblem.png">{% endif %}
 {% endblock %}
+{% macro note_card(note) %}
+<li class="scholion" data-id="{{ note.id }}">
+  <blockquote>{{ note.selected_text }}</blockquote>
+  <p class="scholion-note">{{ note.note }}</p>
+  <p class="scholion-source"><a href="/read/{{ note.book_id|urlencode }}?page={{ note.page_number }}">{{ note.book_title }}, page {{ note.page_number }}</a>{% if note.keeps %} · kept by {{ note.keeps }}{% endif %}</p>
+</li>
+{% endmacro %}
 {% block content %}
-<section class="ten-shell ten-profile">
-  <header class="ten-head">
-    <p class="collection-eyebrow">{{ glyph('scroll', 14) }} @{{ reader.username }}</p>
-    <h1>{{ reader.display_name }}'s ten</h1>
+<section class="ten-shell reader-profile">
+  <header class="profile-head">
+    {% if editable and reader.avatar_key %}<img src="/u/{{ reader.username|urlencode }}/photo" alt="" width="88" height="88">{% endif %}
+    <div class="ten-head">
+      <p class="collection-eyebrow">@{{ reader.username }}</p>
+      <h1>{{ reader.display_name }}</h1>
+      {% if about.reading_for %}<p class="ten-lede">{{ about.reading_for }}</p>{% endif %}
+    </div>
   </header>
-  <ol class="ten-result-list">
-    {% for item in ten %}
-    <li class="ten-item">
-      <div><strong>{{ item.title }}</strong><span>{{ item.author }}{% if is_self %} · <em class="ten-proof ten-proof-{{ item.proof_state }}">{{ item.proof_label }}</em>{% endif %}</span></div>
-      {% if item.book_id %}<a href="/library/book/{{ item.book_id|urlencode }}">In the library</a>{% endif %}
-    </li>
-    {% endfor %}
-  </ol>
-  {% if is_self %}<p class="ten-note">Only you see how far you've gone with each book. Everyone sees the ten and the badges.</p>{% endif %}
-  {% if seals %}
-  <section class="ten-seals" aria-label="Seals">
+  {% if is_self and editable %}<p class="profile-own">{% if about.hidden %}Only you can see this page while it is hidden.{% elif not (ten or pins or notes or recommendations or about.reading_for) %}Your page is empty, so nobody else can see it yet.{% else %}This is what everyone sees.{% endif %} <a href="/account/profile">Edit your page</a></p>{% endif %}
+  {% if seals or shield %}
+  <section class="ten-seals" aria-label="Seals and shield">
     {% for seal in seals %}<figure class="ten-emblem is-seal"><img src="{{ seal.image }}" alt="The seal of {{ seal.god }}" width="192" height="192"><figcaption><strong>Chosen by {{ seal.god }}</strong><span>{{ seal.title }}</span></figcaption></figure>{% endfor %}
+    {% if shield %}<figure class="ten-emblem"><img src="{{ shield.image }}" alt="{{ shield.line }}" width="192" height="192"><figcaption><strong>The shield of this ten</strong><span>{{ shield.line }}</span></figcaption></figure>{% endif %}
   </section>
   {% endif %}
+  {% if ten %}
+  <section class="profile-part">
+    <h2>{{ reader.display_name }}'s ten</h2>
+    <ol class="ten-result-list">
+      {% for item in ten %}
+      <li class="ten-item">
+        <div><strong>{{ item.title }}</strong><span>{{ item.author }}{% if is_self %} · <em class="ten-proof ten-proof-{{ item.proof_state }}">{{ item.proof_label }}</em>{% endif %}</span></div>
+        {% if item.book_id %}<a href="/library/book/{{ item.book_id|urlencode }}">In the library</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% if is_self %}<p class="ten-note">Only you see how far you've gone with each book.</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if pins %}<section class="profile-part"><h2>Pinned notes</h2><ol class="scholia-list">{% for note in pins %}{{ note_card(note) }}{% endfor %}</ol></section>{% endif %}
+  {% if recommendations %}
+  <section class="profile-part">
+    <h2>Recommends</h2>
+    <ul class="profile-recs">
+      {% for item in recommendations %}
+      <li>{% if item.after_title %}<span>After {{ item.after_title }}, read</span>{% endif %}
+        <strong>{% if item.book_id %}<a href="/library/book/{{ item.book_id|urlencode }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</strong>{% if item.author %}<span>{{ item.author }}</span>{% endif %}
+        <p>{{ item.reason }}</p></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if notes %}<section class="profile-part"><h2>Notes</h2><ol class="scholia-list">{% for note in notes %}{{ note_card(note) }}{% endfor %}</ol><a class="profile-more" href="/scholia?reader={{ reader.username|urlencode }}">All of {{ reader.display_name }}'s notes</a></section>{% endif %}
   {% if badges %}
   <ul class="ten-badges">{% for badge in badges %}<li class="ten-badge"><strong>{{ badge.name }}{% if badge.count > 1 %} ×{{ badge.count }}{% endif %}</strong><span>{{ badge.line }}</span></li>{% endfor %}</ul>
   {% endif %}
+  {% if name_ten_enabled is defined and name_ten_enabled() %}
   <div class="ten-result-actions">
-    <a class="btn btn-primary" href="/ten">{{ glyph('eye', 16) }} {% if is_self %}Play again{% else %}Name your ten{% endif %}</a>
+    <a class="btn btn-primary" href="/ten">{{ glyph('eye', 16) }} {% if is_self and ten %}Play again{% else %}Name your ten{% endif %}</a>
   </div>
+  {% endif %}
 </section>
 {% endblock %}

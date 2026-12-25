@@ -39,7 +39,8 @@
     <section class="account-access">
       <div class="section-heading"><span>{{ "03" if name_ten_enabled is defined and name_ten_enabled() else "02" }} / Account</span><h2>Yours to keep.</h2></div>
       <p class="account-email">{{ user.email }}</p>
-      <p>Your reading list, highlights, notes, and conversations are private. Books you add are reviewed by Waleed.</p>
+      {% if profiles_enabled is defined and profiles_enabled() %}<p><a href="/account/profile">Arrange your public page</a></p>{% endif %}
+      <p>Your reading list, highlights, notes, and conversations are private{% if scholia_enabled is defined and scholia_enabled() %}, except notes you publish{% endif %}. Books you add are reviewed by Waleed.</p>
       {% if user.role == 'admin' %}<a class="account-review-link" href="/review">Open the review room ↗</a>{% endif %}
       <form method="post" action="/auth/logout"><button class="text-action" type="submit">Sign out of this device →</button></form>
     </section>

@@ -223,6 +223,31 @@ CREATE TABLE IF NOT EXISTS ten_play_item (
 );
 CREATE INDEX IF NOT EXISTS idx_ten_item_work ON ten_play_item (work_key, play_id);
 
+-- Public profiles: a line about the reader, pinned published notes, recommendations.
+CREATE TABLE IF NOT EXISTS reader_profile (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reading_for TEXT NOT NULL DEFAULT '',
+    hidden BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS profile_pin (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    highlight_id TEXT NOT NULL REFERENCES highlights(id) ON DELETE CASCADE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, highlight_id)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    after_title TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    book_id TEXT,
+    reason TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Petitions: one a day, one outcome per list played. Readings are facts about books, kept per list of ten.
 CREATE TABLE IF NOT EXISTS ten_reading (
     combo_hash TEXT PRIMARY KEY,

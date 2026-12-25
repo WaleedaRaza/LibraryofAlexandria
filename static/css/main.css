@@ -940,7 +940,7 @@ form { display: grid; gap: 1rem; }
 .ten-score p { margin: 0; color: var(--ink-dim); line-height: 1.5; }
 .ten-findings { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
 .ten-findings li { padding-left: 1rem; border-left: 2px solid var(--gold-deep); color: var(--ink); line-height: 1.5; }
-.ten-findings a, .ten-item a, .ten-result-actions a { color: var(--turquoise); font-family: var(--font-ui); font-size: .85rem; }
+.ten-findings a, .ten-item a, .ten-result-actions a:not(.btn) { color: var(--turquoise); font-family: var(--font-ui); font-size: .85rem; }
 .ten-result-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; counter-reset: ten; background: var(--line); border: 1px solid var(--line); }
 .ten-item { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .6rem .8rem; background: var(--bg); counter-increment: ten; }
 .ten-item::before { content: counter(ten, decimal-leading-zero); color: var(--ink-faint); font-family: var(--font-display); font-size: 1.3rem; }
@@ -1115,3 +1115,18 @@ form { display: grid; gap: 1rem; }
 .scholion-actions button { min-height: 36px; padding: 0; color: var(--ink-dim); background: none; border: 0; font: inherit; cursor: pointer; }
 .scholion-actions button:hover, .scholion-actions button[aria-pressed="true"] { color: var(--gold); }
 .scholia-empty { display: grid; justify-items: start; gap: 1rem; color: var(--ink-dim); line-height: 1.6; }
+
+/* Public profiles */
+.reader-profile { gap: 2.4rem; }
+.profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4rem; }
+.profile-head img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
+.profile-own { margin: 0; color: var(--ink-dim); }
+.profile-own a, .profile-more, .profile-editor .ten-lede a { color: var(--turquoise); }
+.profile-part { display: grid; gap: 1rem; }
+.profile-part h2, .profile-editor h2 { margin: 0; font-size: 1.7rem; }
+.profile-recs { display: grid; gap: 1.4rem; margin: 0; padding: 0; list-style: none; }
+.profile-recs li { display: grid; gap: .2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.profile-recs strong { font-size: 1.15rem; font-weight: 500; }
+.profile-recs a { color: var(--turquoise); }
+.profile-recs span { color: var(--ink-faint); font-size: .88rem; }
+.profile-recs p { margin: .4rem 0 0; color: var(--ink-dim); line-height: 1.6; overflow-wrap: anywhere; }

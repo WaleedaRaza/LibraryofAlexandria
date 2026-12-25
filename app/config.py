@@ -80,6 +80,7 @@ class Settings:
     # Name Ten stays dark until launch; /ten 404s and the nav link is hidden while false.
     NAME_TEN_ENABLED: bool = os.getenv("NAME_TEN_ENABLED", "false").lower() == "true"
     SCHOLIA_ENABLED: bool = os.getenv("SCHOLIA_ENABLED", "false").lower() == "true"
+    PROFILES_ENABLED: bool = os.getenv("PROFILES_ENABLED", "false").lower() == "true"
     SEALS_ENABLED: bool = os.getenv("SEALS_ENABLED", "false").lower() == "true"
     
     # Legacy - kept for reference but no longer used

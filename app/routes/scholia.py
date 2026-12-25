@@ -23,7 +23,7 @@ def require_enabled() -> None:
 router = APIRouter(dependencies=[Depends(require_enabled)])
 
 
-def _shown(row: dict, books: dict) -> dict:
+def shown(row: dict, books: dict) -> dict:
     """What anyone may see of a note: never the reader's account id."""
     book = books.get(row["book_id"]) or {}
     shown = {key: row.get(key) for key in ("id", "book_id", "page_number", "selected_text", "note", "username",
@@ -49,7 +49,7 @@ def board(request: Request, book: str = "", reader: str = "", kept: bool = False
         viewer_id=user["id"] if user else None, sort=sort, page=page)
     books = {row["id"]: row for row in CatalogService().get_books(limit=100000)}
     return templates.TemplateResponse("scholia/board.html", {
-        "request": request, "user": user, "scholia": [_shown(row, books) for row in rows], "book": books.get(book),
+        "request": request, "user": user, "scholia": [shown(row, books) for row in rows], "book": books.get(book),
         "book_id": book, "reader": reader, "kept": kept, "sort": sort, "page": page, "more": len(rows) == PAGE_SIZE})
 
 
@@ -60,7 +60,7 @@ def for_book(book_id: str, page: int, user=Depends(get_current_user_optional)):
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
     rows = ScholiaService().list(book_id=book_id, page_number=page, viewer_id=user["id"] if user else None)
-    return {"scholia": [_shown(row, {book_id: book}) for row in rows]}
+    return {"scholia": [shown(row, {book_id: book}) for row in rows]}
 
 
 @router.post("/note/{highlight_id}/publish", response_class=JSONResponse)
