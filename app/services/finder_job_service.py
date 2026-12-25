@@ -34,6 +34,9 @@ def _public_candidates(results: list[dict]) -> list[dict]:
             "page_count": row.get("page_count"),
             "score": row.get("score"),
             "edition_fit": row.get("edition_fit"),
+            "edition_label": row.get("edition_label") or "",
+            "translator": row.get("translator") or "",
+            "language_note": row.get("language_note") or "",
             "reasons": (row.get("reasons") or [])[:8],
         })
     return candidates[:10]

@@ -586,6 +586,7 @@ form { display: grid; gap: 1rem; }
 .quick-result.is-strong > .glyph { color: var(--gold); }
 .quick-result > div { display: grid; gap: .15rem; min-width: 0; }
 .quick-result strong { font-size: 1rem; overflow-wrap: anywhere; }
+.quick-result-kind { font-style: normal; font-weight: 500; font-size: .74rem; letter-spacing: .02em; padding: .08rem .45rem; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-dim); white-space: nowrap; }
 .quick-result span { color: var(--ink-dim); font-family: var(--font-ui); font-size: .78rem; }
 .quick-result small { color: var(--ink-faint); font-size: .8rem; }
 .quick-result-actions { display: flex; flex-direction: column; gap: .4rem; align-items: stretch; }
