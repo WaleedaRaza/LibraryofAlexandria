@@ -391,22 +391,60 @@ def test_reader_rejects_oversized_notes_and_passage_questions(client):
     assert "2,000" in question.json()["detail"]
 
 
-def test_missing_remote_cover_degrades_to_generated_artwork(client, monkeypatch, tmp_path):
-    """A missing optional cover must not make a public book return HTTP 500."""
-    from app.services.asset_service import AssetService
-
+def test_book_without_cover_art_gets_generated_artwork(client, monkeypatch, tmp_path):
+    """A book with no built cover still gets an image, never an error."""
     book = CatalogService().get_books(limit=1)[0]
     monkeypatch.setattr(settings, "BASE_DIR", tmp_path)
-
-    def missing_cover(_service, _book):
-        raise RuntimeError("Object not found")
-
-    monkeypatch.setattr(AssetService, "signed_cover_url", missing_cover)
     response = client.get(f"/library/book/{book['id']}/cover")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("image/svg+xml")
     assert book["title"] in response.text
+
+
+def test_catalog_cover_is_a_cacheable_file_without_storage_calls(client, monkeypatch, tmp_path):
+    """Covers ship with the app: no session or storage round trip, and the CDN may keep them."""
+    from app.config import settings
+    from app.services.catalog_service import CatalogService
+
+    book = CatalogService().get_books(limit=1)[0]
+    covers = tmp_path / "library" / "covers"
+    covers.mkdir(parents=True)
+    (covers / f"{book['id']}.jpg").write_bytes(b"\xff\xd8\xff\xe0 jpeg")
+    monkeypatch.setattr(settings, "BASE_DIR", tmp_path)
+
+    def no_storage(*_args, **_kwargs):
+        raise AssertionError("cover requests must not reach storage")
+
+    monkeypatch.setattr("app.routes.library.get_current_user_optional", no_storage)
+    response = client.get(f"/library/book/{book['id']}/cover")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert "s-maxage" in response.headers["cache-control"]
+
+
+def test_every_built_cover_belongs_to_a_catalog_book():
+    import json
+    from pathlib import Path
+
+    covers = Path(__file__).resolve().parents[1] / "library" / "covers"
+    ids = {book["id"] for book in json.loads((covers.parent / "catalog.json").read_text())["books"]}
+    files = {path.stem for path in covers.glob("*.jpg")}
+    sources = json.loads((covers / "sources.json").read_text())
+    assert files <= ids and set(sources) <= ids
+    assert {book_id for book_id, source in sources.items() if source == "pdf"} <= files
+    assert files <= {book_id for book_id, source in sources.items() if source != "none"}
+
+
+def test_open_library_cover_without_local_file_redirects(client, monkeypatch, tmp_path):
+    from app.routes import library
+
+    book = CatalogService().get_books(limit=1)[0]
+    monkeypatch.setattr(settings, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(library, "_cover_sources", lambda: {book["id"]: "openlibrary:12345"})
+    response = client.get(f"/library/book/{book['id']}/cover", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "https://covers.openlibrary.org/b/id/12345-L.jpg"
 
 
 def test_durable_batch_finder_is_private_resumable_and_saves_selected_links(client, monkeypatch):
